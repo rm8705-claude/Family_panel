@@ -1544,6 +1544,81 @@
       '</div></div>';
   }
 
+  /* ---- UV, the Australian way ----
+     Categories and colours are ARPANSA's. Sun protection is needed at UV 3
+     and above (ARPANSA / BOM); the window is read off today's hourly UV
+     forecast. The burn time is an estimate for fair skin: the usual
+     sunburn dose (about 250 J/m² erythemal) over the dose rate the index
+     stands for (1 UV = 0.025 W/m², so 1.5 J/m² a minute) — which puts
+     extreme UV at the 10–15 minutes Cancer Council Queensland quotes for a
+     Queensland summer day. */
+  var UV_BANDS = [
+    [2, 'Low', '#3EA72D'], [5, 'Moderate', '#E8C300'], [7, 'High', '#F18B00'],
+    [10, 'Very high', '#E53210'], [99, 'Extreme', '#B567A4']];
+
+  function uvBand(uv) {
+    for (var i = 0; i < UV_BANDS.length; i++) if (uv <= UV_BANDS[i][0] + 0.49) return UV_BANDS[i];
+    return UV_BANDS[UV_BANDS.length - 1];
+  }
+
+  function uvBurnMin(uv) { return uv >= 3 ? Math.round(167 / uv) : null; }
+
+  /* today's sun protection window: the hours forecast at UV 3 or more */
+  function uvWindow(w) {
+    var hrs = (w.hourly || []).filter(function (h) { return h.date === state.today && h.uv != null && h.uv >= 2.5; });
+    if (!hrs.length) return null;
+    var last = hrs[hrs.length - 1].time.split(':').map(Number);
+    return { from: hrs[0].time, to: pad2((last[0] + 1) % 24) + ':00' };
+  }
+
+  function uvHtml(w, big) {
+    var cur = w.current || {};
+    var today = (w.daily || [])[0] || {};
+    var now = cur.uv != null ? cur.uv : null;
+    var peak = today.uv != null ? today.uv : null;
+    if (now == null && peak == null) return '';
+    var shown = now != null ? now : peak;
+    var b = uvBand(Math.round(shown));
+    var pb = peak != null ? uvBand(Math.round(peak)) : null;
+    var win = uvWindow(w);
+    var mins = uvBurnMin(Math.round(shown));
+    var peakMins = peak != null ? uvBurnMin(Math.round(peak)) : null;
+    var advice;
+    if (Math.round(shown) < 3 && !(peak != null && Math.round(peak) >= 3)) {
+      advice = 'Low all day — minimal sun protection needed.';
+    } else if (Math.round(shown) < 3) {
+      advice = 'Low right now. Peaks at ' + Math.round(peak) + ' (' + pb[1].toLowerCase() + ')' +
+        (peakMins ? ' — fair skin can burn in about ' + peakMins + ' min then.' : '.');
+    } else {
+      advice = 'Fair skin can burn in about <b>' + mins + ' min</b>.' +
+        (peak != null && Math.round(peak) > Math.round(shown) && peakMins
+          ? ' Peaks at ' + Math.round(peak) + ' (~' + peakMins + ' min).' : '');
+    }
+    return '<div class="uv' + (big ? ' is-big' : '') + '" style="--uv:' + b[2] + '">' +
+      '<div class="uv-top">' +
+      '<span class="uv-badge mono">' + Math.round(shown) + '</span>' +
+      '<span class="uv-cat"><span class="k">UV ' + (now != null ? 'now' : 'peak today') + '</span>' +
+      '<span class="v">' + esc(b[1]) + '</span></span>' +
+      (win ? '<span class="uv-win"><span class="k">Sun protection</span>' +
+        '<span class="v mono">' + esc(fmtTimeShort(win.from)) + '–' + esc(fmtTimeShort(win.to)) + '</span></span>' : '') +
+      '</div>' +
+      '<div class="uv-adv">' + advice + '</div>' +
+      (big ? '<div class="uv-scale">' + UV_BANDS.map(function (x, i) {
+        var lo = i === 0 ? 0 : UV_BANDS[i - 1][0] + 1;
+        var hi = x[0] === 99 ? '11+' : (lo === x[0] ? lo : lo + '–' + x[0]);
+        var m = i === 0 ? 'unlikely' : x[0] === 99 ? '≤' + uvBurnMin(lo) + ' min'
+          : '~' + uvBurnMin(x[0]) + '–' + uvBurnMin(lo) + ' min';
+        return '<div class="uv-row' + (x === b ? ' is-now' : '') + '" style="--uv:' + x[2] + '">' +
+          '<span class="sw"></span><span class="n">' + esc(x[1]) + '</span>' +
+          '<span class="r mono">' + esc(hi) + '</span><span class="m mono">' + esc(m) + '</span></div>';
+      }).join('') +
+      '<p class="uv-note">Use a hat, sunscreen, sunglasses, clothing and shade whenever UV is 3 or above ' +
+      '(ARPANSA). On a Queensland summer day skin can burn in as little as 10–15 minutes (Cancer Council ' +
+      'Queensland). Burn times are estimates for fair skin; olive and darker skin take longer, but still burn.</p>' +
+      '</div>' : '') +
+      '</div>';
+  }
+
   function weatherSheetHtml() {
     var w = D.weather;
     if (!w || !w.available || !w.daily || !w.daily.length) {
@@ -1561,7 +1636,7 @@
         (cur.wind != null ? '<div>Wind <b>' + Math.round(cur.wind) + ' km/h</b></div>' : '') +
         '</div></div>';
     }
-    return now +
+    return now + uvHtml(w, true) +
       wxDayBlock(w.daily[0], hourly, 'Today') +
       wxDayBlock(w.daily[1], hourly, 'Tomorrow') +
       (hourly.length ? '' :
@@ -1624,10 +1699,10 @@
       '<div class="wx-body">' +
       '<div class="wx-stats">' +
       '<div class="wx-stat' + (rain >= 50 ? ' is-wet' : '') + '"><div class="k">Rain</div><div class="v mono">' + rain + '%</div></div>' +
-      '<div class="wx-stat' + (uv != null && uv >= 8 ? ' is-hot' : '') + '"><div class="k">UV</div><div class="v mono">' + (uv != null ? uv : '–') + '</div></div>' +
+
       '<div class="wx-stat"><div class="k">Min</div><div class="v mono">' + Math.round(today.min) + '°</div></div>' +
       '<div class="wx-stat"><div class="k">Max</div><div class="v mono">' + Math.round(today.max) + '°</div></div>' +
-      '</div>' + wxHoursHtml(w) + '<div class="wx-week">' + week + '</div></div></section>';
+      '</div>' + uvHtml(w, false) + wxHoursHtml(w) + '<div class="wx-week">' + week + '</div></div></section>';
   }
 
   /* The next six hours: time, sky, temperature and the chance of rain. */

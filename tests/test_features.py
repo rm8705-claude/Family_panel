@@ -184,3 +184,29 @@ def test_aircon_and_fan_swap_places_once():
     app_module.swap_aircon_and_fan_once(tiles)
     assert db.get_json_setting(app_module.HA_ORDER_KEY) == ["group:climate", "fan.dyson"]
     db.set_json_setting(app_module.HA_ORDER_KEY, [])
+
+
+def test_weather_carries_uv_now_and_by_the_hour(monkeypatch):
+    import weather
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"current": {"temperature_2m": 29, "weather_code": 1, "uv_index": 9.4},
+                    "daily": {"time": ["2026-11-29"], "temperature_2m_min": [21], "temperature_2m_max": [31],
+                              "precipitation_probability_max": [10], "uv_index_max": [12.1], "weather_code": [1]},
+                    "hourly": {"time": ["2026-11-29T09:00", "2026-11-29T12:00"], "temperature_2m": [25, 30],
+                               "precipitation_probability": [0, 5], "weather_code": [1, 1],
+                               "uv_index": [4.2, 12.1]}}
+    seen = {}
+
+    def get(url, params=None, timeout=None):
+        seen.update(params)
+        return R()
+    monkeypatch.setattr(weather.requests, "get", get)
+    out = weather.PROVIDER.fetch(-27.4, 153.0)
+    assert "uv_index" in seen["current"] and "uv_index" in seen["hourly"]
+    assert out["current"]["uv"] == 9.4
+    assert [h["uv"] for h in out["hourly"]] == [4.2, 12.1]

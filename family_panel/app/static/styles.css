@@ -1836,6 +1836,43 @@ ul, ol { list-style: none; }
 .wx-day .lo { font-family: var(--mono); font-size: 0.8125rem; color: var(--ink-3); }
 .wx-day { padding: 0.375rem 0; }
 .wx-day .wd { font-size: 0.75rem; }
+/* UV: ARPANSA's category colour, the sun protection window, a burn time */
+.uv {
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-s);
+  border-left: 0.375rem solid var(--uv);
+  background: color-mix(in srgb, var(--card) 88%, var(--uv) 12%);
+}
+.uv-top { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.uv-badge {
+  flex: 0 0 auto;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: var(--uv);
+  color: #FFFFFF;
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+.uv-cat, .uv-win { display: flex; flex-direction: column; line-height: 1.15; }
+.uv-win { margin-left: auto; text-align: right; }
+.uv .k { font-size: 0.6875rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.uv .v { font-size: 1.0625rem; font-weight: 700; }
+.uv-adv { margin-top: 0.375rem; font-size: 0.9375rem; color: var(--ink-2); }
+.uv-adv b { color: var(--ink); }
+.uv.is-big { margin: 0 0 1rem; }
+.uv.is-big .uv-badge { min-width: 3.25rem; height: 3.25rem; font-size: 1.75rem; }
+.uv-scale { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.uv-row { display: grid; grid-template-columns: 0.875rem 1fr 3.5rem 7rem; align-items: center; gap: 0.625rem;
+  font-size: 0.9375rem; padding: 0.125rem 0.375rem; border-radius: 0.375rem; }
+.uv-row.is-now { background: color-mix(in srgb, var(--card) 80%, var(--uv) 20%); font-weight: 700; }
+.uv-row .sw { width: 0.875rem; height: 0.875rem; border-radius: 0.25rem; background: var(--uv); }
+.uv-row .r, .uv-row .m { color: var(--ink-2); text-align: right; }
+.uv-note { margin: 0.625rem 0 0; font-size: 0.8125rem; color: var(--ink-3); line-height: 1.45; }
+
 /* the next six hours, between the stats and the week */
 .wx-hours {
   display: grid;

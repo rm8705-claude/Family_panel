@@ -45,14 +45,14 @@ class OpenMeteoProvider:
         r = requests.get(self.URL, params={
             "latitude": lat, "longitude": lon,
             "current": "temperature_2m,weather_code,apparent_temperature,"
-                       "relative_humidity_2m,wind_speed_10m",
+                       "relative_humidity_2m,wind_speed_10m,uv_index",
             "daily": ("temperature_2m_min,temperature_2m_max,"
                       "precipitation_probability_max,uv_index_max,weather_code,"
                       "sunrise,sunset,precipitation_sum,wind_speed_10m_max"),
             # Hourly drives the "what's today actually going to do" detail
             # sheet. Only today and tomorrow are kept (see below) — seven days
             # of hourly is 168 rows the panel would never draw.
-            "hourly": "temperature_2m,precipitation_probability,weather_code",
+            "hourly": "temperature_2m,precipitation_probability,weather_code,uv_index",
             "timezone": "Australia/Brisbane",
             "forecast_days": 7,
         }, timeout=20)
@@ -93,6 +93,7 @@ class OpenMeteoProvider:
                 "time": t[-5:],
                 "temp": _at(hrs.get("temperature_2m"), i),
                 "rain_prob": _at(hrs.get("precipitation_probability"), i),
+                "uv": _at(hrs.get("uv_index"), i),
                 "code": code,
                 "description": describe(code) if code is not None else None,
             })
@@ -105,6 +106,7 @@ class OpenMeteoProvider:
                 "feels_like": cur.get("apparent_temperature"),
                 "humidity": cur.get("relative_humidity_2m"),
                 "wind": cur.get("wind_speed_10m"),
+                "uv": cur.get("uv_index"),
             },
             "daily": days,
             "hourly": hourly,
