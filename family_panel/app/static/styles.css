@@ -638,6 +638,153 @@ html[data-skin="ink"][data-theme="night"] {
   color-scheme: dark;
 }
 
+/* ------------------------------------------------------------ christmas -- */
+/* Cream and Christmas red by day, deep pine at night, gold stars, and two
+   small festive touches: a string of fairy lights along the top edge and a
+   light snowfall speckle on the rail. Nothing large moves — the lights only
+   breathe, and not at all under prefers-reduced-motion. */
+
+html[data-skin="christmas"] {
+  --paper:    #EFE6D5;
+  --rail-bg:  #E6DAC4;
+  --card:     #FFFDF7;
+  --card-2:   #F7F0E3;
+  --ink:      #22201C;
+  --ink-2:    #5B544A;
+  --ink-3:    #8F877A;
+  --hair:     #E2D6C2;
+  --hair-2:   #EEE5D5;
+
+  --card-edge: rgba(120, 32, 32, 0.11);
+  --lift:      0 1px 1.5px rgba(70, 30, 20, 0.06), 0 6px 16px -9px rgba(70, 30, 20, 0.22);
+  --lift-2:    0 2px 4px rgba(70, 30, 20, 0.07), 0 18px 40px -18px rgba(70, 30, 20, 0.30);
+  --glow: none;
+
+  --fill:      #1F5A3D;
+  --on-fill:   #F6F1E6;
+  --on-accent: #FFFFFF;
+  --label:     #8A6B3A;
+
+  --hero:     #B3262E;
+  --hero-2:   #D4565C;
+  --star:     #D4A017;
+  --ok:       #2E7D4F;
+  --warn:     #A8551E;
+
+  --dinner-a: #F7EBD2;
+  --dinner-b: #FFFBF1;
+  --dinner-edge: #E8D3A8;
+  --chore-star-bg: #FBEFD6;
+  --arm:      #EFE6D6;
+  --scrim:    rgba(30, 20, 15, 0.34);
+  --cam-bg:   #1A1714;
+  --np-vinyl: #241F1B;
+
+  --sky-clear:   linear-gradient(168deg, #F2DFA6 0%, #F7EDCF 55%, #FCF8EC 100%);
+  --sky-partly:  linear-gradient(168deg, #E6E0C4 0%, #F1EEDF 55%, #FAF8F0 100%);
+  --sky-cloud:   linear-gradient(168deg, #DDDCD4 0%, #ECEBE4 55%, #F7F6F1 100%);
+  --sky-rain:    linear-gradient(168deg, #CBD8D6 0%, #E2EAE7 55%, #F2F5F2 100%);
+  --sky-storm:   linear-gradient(168deg, #BFC9C7 0%, #DAE0DD 55%, #EEF1EE 100%);
+  --sky-fog:     linear-gradient(168deg, #DCDBD4 0%, #EBEAE4 55%, #F6F5F0 100%);
+  --sky-snow:    linear-gradient(168deg, #DDE8E6 0%, #EDF3F1 55%, #F7FAF9 100%);
+  --sky-edge:    rgba(34, 32, 28, 0.10);
+  --sun:         #C8932F;
+  --arc:         rgba(34, 32, 28, 0.22);
+  --wet:         #2F6E78;
+
+  --snow-dot:    rgba(255, 255, 255, 0.85);
+
+  color-scheme: light dark;
+}
+
+html[data-skin="christmas"][data-theme="night"] {
+  --paper:    #0F1A14;
+  --rail-bg:  #0B140F;
+  --card:     #18241D;
+  --card-2:   #1F2D25;
+  --ink:      #F3EEE2;
+  --ink-2:    #B9B2A3;
+  --ink-3:    #8A8476;
+  --hair:     #2E3B33;
+  --hair-2:   #23302A;
+
+  --card-edge: rgba(245, 240, 230, 0.075);
+  --lift:      inset 0 1px 0 rgba(245, 240, 230, 0.05), 0 10px 24px -16px rgba(0, 0, 0, 0.85);
+  --lift-2:    inset 0 1px 0 rgba(245, 240, 230, 0.06), 0 26px 56px -26px rgba(0, 0, 0, 0.9);
+  --glow: none;
+
+  --fill:      #2F7A52;
+  --on-fill:   #EEF6F0;
+  --on-accent: #12100E;
+  --label:     #C9A35A;
+
+  --hero:     #E5484D;
+  --hero-2:   #A8323A;
+  --star:     #E8C15A;
+  --ok:       #5FB383;
+  --warn:     #E0894E;
+
+  --dinner-a: #2B2116;
+  --dinner-b: #1D2620;
+  --dinner-edge: #4E3E24;
+  --chore-star-bg: #2A2115;
+  --arm:      #283630;
+  --scrim:    rgba(4, 8, 6, 0.62);
+  --cam-bg:   #0F1612;
+  --np-vinyl: #0A0F0C;
+
+  --sky-clear:   linear-gradient(168deg, #3A3320 0%, #27291E 52%, #18241D 100%);
+  --sky-partly:  linear-gradient(168deg, #2F3124 0%, #232820 52%, #18241D 100%);
+  --sky-cloud:   linear-gradient(168deg, #262E28 0%, #202722 52%, #18241D 100%);
+  --sky-rain:    linear-gradient(168deg, #1C3231 0%, #1D2926 52%, #18241D 100%);
+  --sky-storm:   linear-gradient(168deg, #1A2C2A 0%, #1B2523 52%, #18241D 100%);
+  --sky-fog:     linear-gradient(168deg, #272A26 0%, #212421 52%, #18241D 100%);
+  --sky-snow:    linear-gradient(168deg, #20332F 0%, #1D2925 52%, #18241D 100%);
+  --sky-edge:    rgba(245, 240, 230, 0.09);
+  --sun:         #E8C15A;
+  --arc:         rgba(243, 238, 226, 0.20);
+  --wet:         #6FA8A6;
+
+  --snow-dot:    rgba(255, 255, 255, 0.16);
+
+  color-scheme: dark;
+}
+
+/* fairy lights: red, gold, green and blue bulbs on a dark wire */
+html[data-skin="christmas"] .app::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+  z-index: 5;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 50% 70%, #E5484D 0 3.5px, transparent 4.5px),
+    radial-gradient(circle at 50% 70%, #F2C14E 0 3.5px, transparent 4.5px),
+    radial-gradient(circle at 50% 70%, #34A866 0 3.5px, transparent 4.5px),
+    radial-gradient(circle at 50% 70%, #4AA3DF 0 3.5px, transparent 4.5px),
+    linear-gradient(#2A2A2A, #2A2A2A);
+  background-size: 112px 14px, 112px 14px, 112px 14px, 112px 14px, 100% 1.5px;
+  background-position: 0 0, 28px 0, 56px 0, 84px 0, 0 4px;
+  background-repeat: repeat-x;
+  filter: drop-shadow(0 0 3px rgba(255, 220, 140, 0.55));
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-skin="christmas"] .app::before { animation: xmas-twinkle 3.2s ease-in-out infinite alternate; }
+}
+@keyframes xmas-twinkle { from { opacity: 0.72; } to { opacity: 1; } }
+
+/* a light snowfall speckle on the rail */
+html[data-skin="christmas"] .rail {
+  background-image:
+    radial-gradient(circle, var(--snow-dot) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle, var(--snow-dot) 0 0.9px, transparent 1.4px);
+  background-size: 34px 34px, 22px 22px;
+  background-position: 0 0, 11px 15px;
+}
+
 /* 1 s cross-fade when the theme flips at dusk/dawn. The class is added for
    the duration of the swap only, so nothing else in the panel pays for it. */
 html.theme-fading,
@@ -4513,8 +4660,18 @@ html[data-theme="night"] select.inp {
 .mu-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-bottom: 0.5rem; }
 .mu-bar .mu-src { margin: 0; flex: 0 1 auto; }
 .mu-bar .mu-tools { margin: 0; flex: 1 1 22rem; }
-.sn-sheet .mu-tile, .sn-sheet .mu-art { flex-basis: 7.5rem; width: 7.5rem; }
-.sn-sheet .mu-art { height: 7.5rem; }
+/* in the Sonos sheet the shelves are a grid of ten across, filling the
+   width, rather than a row that scrolls sideways */
+.sn-sheet .mu-shelf {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 0.75rem;
+  overflow: visible;
+}
+.sn-sheet .mu-tile { width: auto; min-width: 0; flex: none; }
+.sn-sheet .mu-art { width: 100%; height: auto; aspect-ratio: 1 / 1; }
+@media (max-width: 1100px) { .sn-sheet .mu-shelf { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 700px)  { .sn-sheet .mu-shelf { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .sn-sheet .mu-shelf-h { margin-top: 0.375rem; }
 
 /* Everywhere / Just <room> / Pick rooms: a segmented row, the one that is

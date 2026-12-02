@@ -222,6 +222,11 @@
       id: 'ink', name: 'Ink', note: 'Gallery white, one accent',
       day:   { card: '#FFFFFF', ink: '#0B0B0D', chrome: '#F1F1EE', hero: '#9E4B2C', tint: 0.12, lift: 0,    dark: false },
       night: { card: '#17171A', ink: '#F4F4F1', chrome: '#0B0B0D', hero: '#E0824F', tint: 0.20, lift: 0.20, dark: true }
+    },
+    {
+      id: 'christmas', name: 'Christmas', note: 'Red, pine and fairy lights',
+      day:   { card: '#FFFDF7', ink: '#22201C', chrome: '#EFE6D5', hero: '#B3262E', tint: 0.13, lift: 0,    dark: false },
+      night: { card: '#18241D', ink: '#F3EEE2', chrome: '#0F1A14', hero: '#E5484D', tint: 0.20, lift: 0.20, dark: true }
     }
   ];
 

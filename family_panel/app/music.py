@@ -657,7 +657,7 @@ def _list_sources(config: dict) -> list[dict]:
         return [{"id": k, "label": v, "domain": k} for k, v in PROVIDERS.items()]
 
 
-def discover(config: dict, n: int = 6, source: str | None = None) -> dict:
+def discover(config: dict, n: int = 10, source: str | None = None) -> dict:
     """The play-from buttons, and a fresh random handful from one of them.
     `source` is an account id from sources() (or "spotify"/"ytmusic" when the
     MA API is out of reach); "favs" or nothing = just the buttons."""
@@ -845,7 +845,7 @@ def play(config: dict, entity: str, uri: str, media_type: str, spotify: str | No
 SEARCH_KINDS = ("artist", "playlist", "album", "track")
 
 
-def search(config: dict, source: str, query: str, n: int = 12) -> dict:
+def search(config: dict, source: str, query: str, n: int = 10) -> dict:
     """Search one account (or one service) for artists, playlists, albums and
     songs. The search runs across the services Music Assistant has; results
     are kept to the account asked for."""
