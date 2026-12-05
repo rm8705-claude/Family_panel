@@ -570,3 +570,117 @@ def test_check_average_over_several_nights():
     db.set_json_setting(energy.NIGHT_LOG_KEY, log)
     chk = energy.night_check(CFG, datetime(2026, 12, 5, 9, 0, tzinfo=db.LOCAL_TZ))
     assert chk["check_nights"] == 3 and chk["check_avg_pct"] == 7 and chk["check_bias_pct"] == 3
+
+
+# ------------------------------------------------------- the day ahead
+
+def seed_all_day(now, fc, k=6.0, load_kw=0.6, soc=70, days=14):
+    """Samples whose PV follows the radiation x k all day (not just mornings)."""
+    t = (now - timedelta(days=days)).replace(minute=0, second=0, microsecond=0)
+    while t < now - timedelta(minutes=20):
+        pv = energy.pv_forecast_w(fc, k, t, any_hour=True) or 0.0
+        energy.record({"load_w": load_kw * 1000, "pv_w": pv, "battery_w": 0, "soc": soc}, t)
+        t += timedelta(minutes=5)
+
+
+def recent(now, fc, load_kw, pv_scale=1.0, soc=60, k=6.0):
+    for m in (15, 10, 5):
+        t = now - timedelta(minutes=m)
+        pv = (energy.pv_forecast_w(fc, k, t, any_hour=True) or 0.0) * pv_scale
+        energy.record({"load_w": load_kw * 1000, "pv_w": pv, "battery_w": 0, "soc": soc}, t)
+
+
+def _setup(now, **kw):
+    fc = _fc_days(now)
+    seed_all_day(now, fc, **kw)
+    db.set_json_setting(energy.SOLAR_FC_KEY, fc)
+    return fc
+
+
+def test_afternoon_roof_factor_needs_room_in_the_battery():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    fc = _fc_days(now)
+    seed_all_day(now, fc, k=5.0)
+    assert abs(energy.roof_factor_pm(fc, now) - 5.0) < 0.3
+    # a full battery throttles the roof: those hours don't count
+    with db.connect() as c:
+        c.execute("UPDATE energy_samples SET soc = 100")
+    assert energy.roof_factor_pm(fc, now) is None
+
+
+def test_sunny_afternoon_fills_the_battery_and_plans_tonight_from_there():
+    now = datetime(2026, 12, 5, 13, 0, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now)
+    recent(now, fc, 0.6, soc=70)
+    o = energy.plan(CFG, 70, now)["outlook"]
+    assert o["roof"] == "learned" and abs(o["nowcast"] - 1.0) < 0.05
+    assert o["soc"] >= 95 and o["full_at"]
+    assert "16:30" <= o["evening"] <= "18:30"
+    assert o["tonight"]["amps"] and o["tonight"]["spare_kwh"] > 10
+    assert o["busy"] is None and o["car"] is None
+
+
+def test_a_busy_house_gets_a_second_figure():
+    now = datetime(2026, 12, 5, 13, 0, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now)
+    recent(now, fc, 6.8, soc=40)                   # aircon + oven + dryer
+    o = energy.plan(CFG, 40, now)["outlook"]
+    assert 5.5 <= o["extra_kw"] <= 6.5
+    assert o["busy"]["soc"] < o["soc"] - 20
+    assert o["busy"]["tonight"]["spare_kwh"] < o["tonight"]["spare_kwh"]
+
+
+def test_cloud_the_forecast_missed_lowers_the_evening():
+    now = datetime(2026, 12, 5, 13, 0, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now)
+    recent(now, fc, 0.6, soc=40)
+    sunny = energy.plan(CFG, 40, now)["outlook"]
+    with db.connect() as c:
+        c.execute("DELETE FROM energy_samples WHERE ts >= ?",
+                  (db.to_utc_iso((now - timedelta(minutes=16)).astimezone(db.UTC)),))
+    recent(now, fc, 0.6, pv_scale=0.3, soc=40)
+    dull = energy.plan(CFG, 40, now)["outlook"]
+    assert dull["nowcast"] < 0.4
+    assert dull["soc"] < sunny["soc"]
+
+
+def test_car_on_with_a_low_battery_says_when_to_unplug():
+    now = datetime(2026, 12, 5, 15, 0, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now, load_kw=1.0)
+    rows = energy._rows(now - timedelta(weeks=8))
+    base = energy.baseline(now, config=CFG, rows=rows)
+    k = energy.roof_factor(fc, now)
+    o = energy.outlook(CFG, 60, now, base, rows, fc, k, {"amps": 10}, False)
+    car = o["car"]
+    assert car["amps"] == 10 and car["soc"] < o["soc"]
+    assert o["tonight"]["spare_kwh"] > 0.3          # without the car, tonight is covered
+    assert not car["ok"] and car["stop_by"] and "15:00" < car["stop_by"] < o["evening"]
+    assert o["charge_now"] is None
+
+
+def test_battery_that_will_spill_to_the_grid_offers_the_car_now():
+    now = datetime(2026, 12, 5, 9, 30, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now)
+    recent(now, fc, 0.6, soc=85)
+    o = energy.plan(CFG, 85, now)["outlook"]
+    assert o["full_at"] and o["export_kwh"] >= 1
+    assert o["charge_now"] and o["charge_now"]["amps"] in (6, 8, 10)
+
+
+def test_no_outlook_at_night_or_without_a_forecast():
+    now = datetime(2026, 12, 5, 21, 0, tzinfo=db.LOCAL_TZ)
+    _setup(now)
+    assert "outlook" not in energy.plan(CFG, 60, now)
+    noon = datetime(2026, 12, 5, 13, 0, tzinfo=db.LOCAL_TZ)
+    db.set_json_setting(energy.SOLAR_FC_KEY, None)
+    assert "outlook" not in energy.plan(CFG, 60, noon)
+
+
+def test_outlook_is_cached_for_live_calls(monkeypatch):
+    calls = []
+    energy._OUTLOOK.update(at=float("-inf"), key=None, data=None)
+    assert energy._outlook_cached(None, lambda: calls.append(1) or {"x": 1}) == {"x": 1}
+    assert energy._outlook_cached(None, lambda: calls.append(1) or {"x": 2}) == {"x": 1}
+    assert energy._outlook_cached(8, lambda: calls.append(1) or {"x": 3}) == {"x": 3}   # car changed
+    assert len(calls) == 2
+    energy._OUTLOOK.update(at=float("-inf"), key=None, data=None)

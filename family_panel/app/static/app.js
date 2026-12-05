@@ -4542,6 +4542,52 @@
   }
 
   /* one short line: what to do */
+  /* ---- the day ahead (energy.py outlook): where the battery ends up by
+     sunset on the forecast sun and the usual load, and what that leaves for
+     tonight. Only while that evening is still ahead. ---- */
+  function evOutlook(e) {
+    var o = e && e.outlook;
+    if (!o || !o.evening) return null;
+    return nowMins() < mins(o.evening) ? o : null;
+  }
+
+  function hrsTxt(h) {
+    return h >= 2 ? Math.round(h) + ' h' : (Math.round(h * 2) / 2) + ' h';
+  }
+
+  function olTonight(t) {
+    if (!t || t.amps == null) return 'no car tonight';
+    if (t.all_night) return t.amps + ' A all night';
+    return t.amps + ' A for ~' + hrsTxt(t.hours);
+  }
+
+  function olLine(o) {
+    if (o.low_at) return 'Down to reserve by ' + fmtTime(o.low_at) + ' — the house will import';
+    return '~' + o.soc + '% by ' + fmtTime(o.evening) + ' · tonight ' + olTonight(o.tonight);
+  }
+
+  function olBusyLine(o) {
+    if (!o.busy) return '';
+    var b = o.busy;
+    return 'If the extra ' + o.extra_kw.toFixed(1) + ' kW keeps going: ' +
+      (b.low_at ? 'reserve by ' + fmtTime(b.low_at) : '~' + b.soc + '% · tonight ' + olTonight(b.tonight));
+  }
+
+  function olAdvice(e, o) {
+    var c = o.car;
+    if (e.detected && c) {
+      if (c.ok) return 'Car at ' + c.amps + ' A is fine until sunset — ~' + c.soc + '% by ' + fmtTime(c.evening) + ', tonight still covered';
+      if (c.stop_by) return 'Unplug the car by ' + fmtTime(c.stop_by) + ' to keep tonight covered';
+      return 'Unplug the car — the battery is needed for tonight';
+    }
+    if (o.charge_now) {
+      return 'Battery full by ' + fmtTime(o.full_at) + ' — plug the car in now at ' + o.charge_now.amps +
+        ' A, still ~' + o.charge_now.soc + '% by sunset';
+    }
+    if (o.low_at) return 'The battery reaches its reserve at ' + fmtTime(o.low_at) + ' — ease off the big loads';
+    return 'Tonight: ' + olTonight(o.tonight) + (o.tonight.amps == null ? ' — charge free in the window instead' : '');
+  }
+
   function evShortAdvice(e) {
     var fw = String(e.free_window || '11:00-14:00').split('-');
     if (e.free_now) return 'Free power until ' + fmtTime(e.free_until) + ' — charge at ' + e.suggest + ' A';
@@ -4555,9 +4601,16 @@
   function evChipsHtml(e) {
     var c = [];
     if (e.detected) c.push(['now', 'Car charging ~' + e.amps_now + ' A']);
-    if (e.switch && !e.free_now) c.push(['warn', 'Switch to ' + e.suggest + ' A: unplug, press, plug in']);
+    /* in the day the outlook says what to do with the car; tonight's
+       switch advice from the battery as it stands now would contradict it */
+    if (e.switch && !e.free_now && !evOutlook(e)) c.push(['warn', 'Switch to ' + e.suggest + ' A: unplug, press, plug in']);
     if (e.free_now && e.switch) c.push(['ok', 'Free power: set ' + e.suggest + ' A']);
-    if (e.solar_charging || e.afternoon_sun) c.push(['', 'Sun still up — firmer after sunset']);
+    var o = evOutlook(e);
+    if (o) {
+      if (o.busy) c.push(['warn', olBusyLine(o)]);
+      if (o.nowcast < 0.8) c.push(['', 'Cloudier than forecast right now']);
+      if (o.roof === 'rough') c.push(['', 'Afternoon sun still being learned']);
+    } else if (e.solar_charging || e.afternoon_sun) c.push(['', 'Sun still up — firmer after sunset']);
     if (e.surplus) c.push(['ok', 'Solar spare ' + e.surplus.spare_kw.toFixed(1) + ' kW — plug in at ' + e.surplus.amps + ' A']);
     if (e.caution_short) c.push(['warn', e.caution_short]);
     if (e.until_dir === 'later') c.push(['', 'Cloudy morning — solar later than usual']);
@@ -4581,7 +4634,8 @@
     if (!e) return '';
     var soc = e.soc != null ? Math.round(e.soc) : null;
     var spare = e.spare_kwh != null ? Math.max(0, e.spare_kwh) : null;
-    var head = '<div class="evx-head">' +
+    var head;
+    head = '<div class="evx-head">' +
       '<div class="evx-bat"><span class="evx-big mono">' + (soc != null ? soc + '%' : '–') + '</span>' +
       '<span class="evx-bar"><i style="width:' + (soc || 0) + '%"></i></span><span class="evx-k">Battery</span></div>' +
       (spare != null ? '<div class="evx-stat"><span class="evx-big mono">' + spare.toFixed(1) + '</span>' +
@@ -4589,6 +4643,20 @@
       (e.until ? '<div class="evx-stat"><span class="evx-big mono">' + esc(fmtTime(e.until)) + '</span>' +
         '<span class="evx-k">lasts until · ' + esc(e.until_reason === 'free power' ? 'free power' : 'solar') + '</span></div>' : '') +
       '</div>';
+    var o = evOutlook(e);
+    if (o) {
+      /* daytime: tonight's figures from where the battery will be by sunset,
+         not from right now */
+      head = '<div class="evx-head">' +
+        '<div class="evx-bat"><span class="evx-big mono">' + (soc != null ? soc + '%' : '–') + '</span>' +
+        '<span class="evx-bar"><i style="width:' + (soc || 0) + '%"></i></span><span class="evx-k">Battery now</span></div>' +
+        '<div class="evx-stat"><span class="evx-big mono">~' + o.soc + '%</span>' +
+        '<span class="evx-k">by ' + esc(fmtTime(o.evening)) + '</span></div>' +
+        '<div class="evx-stat"><span class="evx-big mono">' + Math.max(0, o.tonight.spare_kwh).toFixed(1) + '</span>' +
+        '<span class="evx-k">kWh spare tonight</span></div></div>';
+      return '<div class="ev-plan"><div class="pf-title">EV charging</div>' + head +
+        '<p class="evx-adv">' + esc(olAdvice(e, o)) + '</p>' + evChipsHtml(e) + '</div>';
+    }
     var tiles = (e.free_now || e.solar_now || !(e.options || []).length) ? '' :
       '<div class="evx-tiles">' + e.options.map(function (o) {
         var cls = (o.amps === e.suggest ? ' is-best' : '') + (o.all_night ? ' is-ok' : '') +
@@ -4608,15 +4676,19 @@
     var f = solarFlow(t);
     if (f.dead) return null;
     var e = evNow();
-    var line = '';
-    if (e && e.available_kwh != null) {
+    var line = '', line2 = '';
+    var o = evOutlook(e);
+    if (o) {
+      line = (e.free_now ? 'Free power until ' + fmtTime(e.free_until) + ' · ' : '') + olLine(o);
+      line2 = olBusyLine(o);
+    } else if (e && e.available_kwh != null) {
       if (e.free_now) line = 'Free power until ' + fmtTime(e.free_until);
       else if (e.solar_now) line = 'Running on solar';
       else if (e.spare_kwh != null && e.spare_kwh <= 0.3) line = 'Covers the house until ' + fmtTime(e.until) + ' · nothing spare';
       else line = 'Covers the house until ' + fmtTime(e.until) + ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare';
     }
     var grid = f.exporting ? 'out ' + kw(f.grid) : (f.importing ? 'in ' + kw(-f.grid) : '0');
-    return { f: f, line: line, grid: grid };
+    return { f: f, line: line, line2: line2, grid: grid };
   }
 
   function paintPowerCard() {
@@ -4629,7 +4701,8 @@
       '<span class="svp-bat mono">' + (pct != null ? pct + '%' : '–') + '</span>' +
       '<span class="svp-bar"><i style="width:' + (pct || 0) + '%"></i></span>' +
       '<span class="svp-figs mono">Solar ' + kw(p.f.pv) + ' · House ' + kw(p.f.load) + ' · Grid ' + p.grid + ' kW</span></div>' +
-      (p.line ? '<div class="svp-line">' + esc(p.line) + '</div>' : '');
+      (p.line ? '<div class="svp-line">' + esc(p.line) + '</div>' : '') +
+      (p.line2 ? '<div class="svp-line svp-busy">' + esc(p.line2) + '</div>' : '');
     host.hidden = false;
   }
 
@@ -4678,9 +4751,14 @@
   function evCardState() {
     var e = evNow();
     if (!e) return null;
+    var o = evOutlook(e);
     if (!e.detected && e.surplus && !e.free_now) {
       return { cls: 'is-ok', k: 'Solar to spare · battery full', big: 'Good time to charge the car',
                sub: e.surplus.spare_kw.toFixed(1) + ' kW going to the grid — plug in at ' + e.surplus.amps + ' A' };
+    }
+    if (!e.detected && o && o.charge_now && !e.free_now) {
+      return { cls: 'is-ok', k: 'Battery full by ' + fmtTime(o.full_at), big: 'Charge the car now at ' + o.charge_now.amps + ' A',
+               sub: 'Still ~' + o.charge_now.soc + '% by sunset — tonight covered' };
     }
     if (!e.detected || e.available_kwh == null) return null;
     /* the battery % lives in the power line beside the clock — once */
@@ -4689,6 +4767,13 @@
     if (e.free_now) {
       return { cls: 'is-ok', k: head, big: 'Free power until ' + fmtTime(e.free_until),
                sub: e.switch ? 'Set ' + e.suggest + ' A — unplug, press, plug in' : '' };
+    }
+    if (o && o.car) {
+      var c = o.car;
+      if (c.ok) return { cls: 'is-ok', k: head, big: 'Fine until sunset ✓',
+                         sub: '~' + c.soc + '% by ' + fmtTime(c.evening) + ' · tonight still covered' };
+      return { cls: 'is-warn', k: head, big: c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) : 'Unplug now',
+               sub: 'to keep tonight covered' + (c.stop_by ? '' : ' — the battery is needed') };
     }
     if (e.solar_now) return { cls: 'is-ok', k: head, big: 'Running on solar', sub: '' };
     var cur = e.now;
@@ -10126,6 +10211,20 @@
           { name: 'Example Servo Nundah', brand: 'Independent', address: '3 Demo Ave', postcode: '4012', price: 179.5, km: 4.0 }] };
     }
     if (path === '/api/radar') return { show: false, frames: [] };
+    /* ?outlook=1: the daytime "by sunset" figures — evening three hours on;
+       ?outlook=busy adds the house running hot */
+    function mockOutlook() {
+      var hm = function (m) { m = (m + 1440) % 1440; return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60); };
+      var n = nowMins(), busy = Q.get('outlook') === 'busy';
+      return { at: hm(n), until: '06:30', soc: 92, evening: hm(n + 180), low_at: null, full_at: null,
+        export_kwh: 0, nowcast: 0.95, roof: 'learned', extra_kw: busy ? 5.6 : null,
+        tonight: { spare_kwh: 16.6, need_kwh: 8.0, amps: 6, all_night: false, hours: 10.9, car_kwh: 15.7 },
+        busy: busy ? { soc: 68, evening: hm(n + 180), low_at: null,
+          tonight: { spare_kwh: 9.4, need_kwh: 8.0, amps: 6, all_night: false, hours: 6.2, car_kwh: 8.9 } } : null,
+        car: { amps: 8, soc: 74, evening: hm(n + 180), low_at: null, ok: !busy, stop_by: busy ? hm(n + 55) : null,
+          tonight: { spare_kwh: 11.2, need_kwh: 8.0, amps: 6, all_night: false, hours: 7.4, car_kwh: 10.6 } },
+        charge_now: null };
+    }
     if (path === '/api/energy/ev') {
       return { available: true, detected: true, amps_now: 8, soc: 64, available_kwh: 16.2, house_kwh: 9.8,
         spare_kwh: 6.4, reserve_pct: 10, until: '06:50', until_reason: 'solar', usual_until: '06:20',
@@ -10143,6 +10242,7 @@
                   { amps: 8, kw: 1.92, hours: 3.0, all_night: false, stop_by: '01:20', car_kwh: 5.8, km: 35 },
                   { amps: 10, kw: 2.4, hours: 2.4, all_night: false, stop_by: '00:45', car_kwh: 5.8, km: 35 }],
         advice: 'About 5.9 kWh (~35 km) to spare tonight, whichever setting. At 6 A stop by 02:30 — set the car\'s charging timer to end then, or unplug.',
+        outlook: Q.get('outlook') ? mockOutlook() : null,
         _mock: true };
     }
     if (path === '/api/alerts') {
