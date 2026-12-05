@@ -195,7 +195,13 @@ def _night_of(t: datetime) -> str:
 NIGHT_HOURS = set(range(16, 24)) | set(range(0, 11))   # where "similar nights" apply
 
 
-NIGHT_Q = 0.75               # overnight is planned at the upper quarter, not the middle
+# Overnight is planned at the MIDDLE of nights like tonight (similar
+# temperature): the two-aircon nights at the top end are about a week in a
+# month, and planning every night as one of them cried wolf (the household's
+# call, Dec 2026). Without a temperature to match on, it stays at the upper
+# quarter of all nights: then a mild night and a hot one can't be told apart.
+NIGHT_Q = 0.5
+NIGHT_Q_ALL = 0.75
 NIGHT_MIN_COVER = 0.6        # a night counts once 60 % of its half-hours have readings
 
 
@@ -222,10 +228,9 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
              nights: set | None = None, rows: list | None = None) -> dict:
     """{(weekday, slot): kW} median house load, and {slot: kW} for any day —
     learned from car-free time only (see ev_stretches) — and {"night":
-    {slot: kW}} for the overnight half-hours: the UPPER QUARTER (not the
-    middle) over `nights` (evenings like tonight) or, without them, over all
-    well-covered nights. Aircon is on or off; planning a night at its middle
-    is planning it as the night the aircon stayed off."""
+    {slot: kW}} for the overnight half-hours: the MIDDLE over `nights`
+    (evenings of similar temperature) or, without them, the UPPER QUARTER
+    over all well-covered nights (see NIGHT_Q)."""
     by_day, by_slot, day_dates, by_night, night_dates = {}, {}, {}, {}, {}
     rows = rows if rows is not None else _rows(now - timedelta(weeks=weeks))
     covered = night_coverage(rows)
@@ -250,7 +255,7 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
     # a weekday half-hour is trusted once it has been seen on two days or more
     return {"day": {k: median(v) for k, v in by_day.items() if len(v) >= 3 and len(day_dates[k]) >= 2},
             "slot": {k: median(v) for k, v in by_slot.items() if v},
-            "night": {k: _q(v, NIGHT_Q) for k, v in by_night.items()
+            "night": {k: _q(v, NIGHT_Q if nights else NIGHT_Q_ALL) for k, v in by_night.items()
                       if len(v) >= 3 and len(night_dates[k]) >= 2},
             "covered_nights": covered}
 
@@ -957,7 +962,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     out.update(available_kwh=round(avail, 1), house_kwh=round(need, 1), spare_kwh=round(spare, 1),
                capacity_kwh=cap, reserve_pct=res)
     # What the plan assumes, said out loud: the average the house is planned
-    # to draw from the battery until the hand-over (the upper quarter of
+    # to draw from the battery until the hand-over (the middle of
     # nights like tonight), against what it's drawing right now (the last
     # 15 minutes, less the car).
     hours_left = (until - now).total_seconds() / 3600

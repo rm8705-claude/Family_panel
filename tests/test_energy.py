@@ -710,3 +710,22 @@ def test_run_out_shown_at_the_usual_load_and_at_the_load_right_now():
     assert "22:00" <= p["house_runs_out"] <= "23:00"
     # right now: 5.7 * 0.95 / 0.8 = ~6.8 h -> about 03:00
     assert "02:30" <= p["house_runs_out_now"] <= "03:30"
+
+
+def test_similar_nights_are_planned_at_their_middle():
+    """One night in four with both aircons on: a night like the others is
+    planned as the usual one, not the two-aircon one."""
+    now = datetime(2026, 12, 4, 20, 0, tzinfo=db.LOCAL_TZ)
+    _mixed_history(now, hot_share_every=4, days=28, hot_kw=2.3, mild_kw=0.8)
+    temps = {}
+    t = (now - timedelta(days=28)).replace(hour=0)
+    while t <= now:
+        temps[energy._night_of(t)] = 22.0                 # every night alike in temperature
+        t += timedelta(hours=1)
+    db.set_json_setting(energy.SOLAR_FC_KEY, _temps_fc(now, temps))
+    p = energy.plan(CFG, 90, now)
+    assert p["similar_nights"] >= 4
+    rows = energy._rows(now - timedelta(weeks=8))
+    sim, _, _ = energy.similar_nights(_temps_fc(now, temps), "2026-12-04", energy.night_coverage(rows))
+    base = energy.baseline(now, config=CFG, nights=sim, rows=rows)
+    assert energy.normal_kw(base, now.replace(hour=23)) == 0.8          # the middle, not 2.3
