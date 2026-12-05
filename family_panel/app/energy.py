@@ -196,9 +196,11 @@ def normal_kw(base: dict, when: datetime) -> float | None:
     return v if v is not None else base["slot"].get(_slot(when))
 
 
-def solar_takes_over(now: datetime, sunrise: str | None = None) -> datetime:
+def solar_takes_over(now: datetime, sunrise: str | None = None,
+                     sunrises: dict | None = None) -> datetime:
     """Tomorrow's (or this morning's) time PV first covers the house load:
-    the median over the last fortnight, else sunrise + 90 minutes."""
+    the median over the last fortnight, else that morning's sunrise + 90
+    minutes (sunrises: {"YYYY-MM-DD": "HH:MM"})."""
     times = {}
     for r in _rows(now - timedelta(days=14)):
         if r["pv_w"] is None or r["load_w"] is None:
@@ -209,11 +211,16 @@ def solar_takes_over(now: datetime, sunrise: str | None = None) -> datetime:
     if times:
         m = int(median(times.values()))
     else:
-        try:
-            h, mm = (int(x) for x in str(sunrise or "05:00").split(":"))
-        except ValueError:
-            h, mm = 5, 0
-        m = h * 60 + mm + 90
+        def at(day):
+            raw = (sunrises or {}).get(day.strftime("%Y-%m-%d")) or sunrise or "05:00"
+            try:
+                h, mm = (int(x) for x in str(raw).split(":"))
+            except ValueError:
+                h, mm = 5, 0
+            return h * 60 + mm + 90
+        m = at(now)
+        if now.hour * 60 + now.minute >= m:
+            m = at(now + timedelta(days=1))
     day = now if now.hour * 60 + now.minute < m else now + timedelta(days=1)
     return day.replace(hour=m // 60, minute=m % 60, second=0, microsecond=0)
 
@@ -485,7 +492,7 @@ def _runs_out(base, fc, k, avail, amps, config, start, until) -> datetime | None
 
 def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: str | None = None,
          amps_now: int | None = None, pv_w: float | None = None, load_w: float | None = None,
-         battery_w: float | None = None) -> dict:
+         battery_w: float | None = None, sunrises: dict | None = None) -> dict:
     """Is the car on, and how should tonight go? The battery has to carry
     the house (and the car) until the EARLIER of: the forecast sun covering
     the usual load, or the free window opening (the Sungrow doesn't
@@ -509,15 +516,17 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     # the sun (or the free window) has already taken over, in which case
     # it's tomorrow's, and the answer for now is "solar is covering it".
     morning = _morning(now)
-    solar_now = False
-    fc_until = forecast_takeover(base, fc, k, now, morning)
-    usual_until = solar_takes_over(now, sunrise)
+    # "Solar is covering the house" only on the meters' word — never on the
+    # forecast's: a cloudier morning than forecast has the battery feeding
+    # the car while the forecast says the sun took over an hour ago.
     covered_now = pv_w is not None and load_w is not None and pv_w >= load_w and 5 <= now.hour < 17
-    if now.hour < 12 and (covered_now or (fc_until is not None and fc_until <= now + timedelta(minutes=5))
-                          or free_now or now >= morning.replace(hour=fh, minute=fm)):
-        solar_now = covered_now or (fc_until is not None and fc_until <= now + timedelta(minutes=5))
+    solar_now = covered_now
+    if now.hour < 12 and (covered_now or free_now or now >= morning.replace(hour=fh, minute=fm)):
         morning = morning + timedelta(days=1)
-        fc_until = forecast_takeover(base, fc, k, now, morning)
+    fc_until = forecast_takeover(base, fc, k, now, morning)
+    if fc_until is not None and fc_until <= now + timedelta(minutes=5):
+        fc_until = None          # the forecast says it's covered, the meters say it isn't
+    usual_until = solar_takes_over(now, sunrise, sunrises)
     if usual_until <= now + timedelta(minutes=5):
         usual_until = usual_until + timedelta(days=1)
     sun_until = fc_until or usual_until
@@ -536,6 +545,10 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     # are a floor, not the answer.
     out["solar_charging"] = bool(pv_w is not None and load_w is not None and pv_w > load_w + 200
                                  and 10 <= now.hour < 17)
+    # Afternoon with real sun still on the roof: the forecast isn't counted
+    # after noon, so tonight's figures are provisional — don't send anyone
+    # out to unplug and change the current on the strength of them.
+    out["afternoon_sun"] = bool(12 <= now.hour < 17 and pv_w is not None and pv_w > 500)
     out["tomorrow"] = dull_tomorrow(fc, now, morning)
     out["surplus"] = surplus_now(config, now) if not seen else None
     if fc_until and until_reason == "solar" and abs((fc_until - usual_until).total_seconds()) >= 30 * 60:
@@ -581,7 +594,8 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     elif fits:
         best = max(fits, key=lambda o: o["amps"])
         out["suggest"] = best["amps"]
-        out["advice"] = f"{best['amps']} A is fine all night — the battery lasts until {until_txt}."
+        span = "is fine" if 4 <= now.hour < 12 else "is fine all night"
+        out["advice"] = f"{best['amps']} A {span} — the battery lasts until {until_txt}."
     else:
         # No setting lasts all night. The car gets the same energy whichever
         # current — the battery's spare is the spare — so the setting only
@@ -604,14 +618,14 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         # The JetCharge (PZQ85-0011A) only takes a new current before the
         # car end is plugged in, so a change means unplug, press, replug —
         # only worth asking for when the current setting doesn't last.
-        if (not free_now and not solar_now and not cur["all_night"] and out.get("suggest")
-                and out["suggest"] != amps_now):
+        if (not free_now and not solar_now and not out["afternoon_sun"] and not cur["all_night"]
+                and out.get("suggest") and out["suggest"] != amps_now):
             out["switch"] = (f"Switch to {out['suggest']} A: unplug at the car, press the "
                              f"charger's button to {out['suggest']} A, plug back in.")
         elif free_now and out.get("suggest") and out["suggest"] != amps_now:
             out["switch"] = (f"Free power: switch to {out['suggest']} A (unplug at the car, press the "
                              f"button, plug back in).")
-        if not free_now and not solar_now and not cur["all_night"]:
+        if not free_now and not solar_now and not out["afternoon_sun"] and not cur["all_night"]:
             ro = _runs_out(base, fc, k, avail, amps_now, config, now, until)
             if ro:
                 out["runs_out"] = _hhmm(ro)

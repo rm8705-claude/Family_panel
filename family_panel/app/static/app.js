@@ -4516,7 +4516,7 @@
       D.ev = d && d.available ? d : null;
       if (D.ev) D.ev._at = Date.now();
       paintEvPlan();
-      if (SV && SV.on) paintEvCard();
+      if (SV && SV.on) { paintEvCard(); paintMusicCard(); }
     }, function () { /* keep the last answer */ });
   }
 
@@ -4572,10 +4572,10 @@
     }
     return '<div class="ev-plan"><div class="pf-title">' + title + '</div>' +
       (e.detected ? '<p class="ev-seen">The car looks to be charging at about <b>' + e.amps_now + ' A</b>' +
-        (e.runs_out ? ' — left on, the battery reaches its reserve about <b>' + esc(fmtTime(e.runs_out)) + '</b>.' : '.') +
-        '</p>' : '') +
-      (e.solar_charging ? '<p class="ev-seen">Solar is still filling the battery — these are tonight’s ' +
-        '<b>least</b> figures; check again after sunset.</p>' : '') +
+        (e.now && e.now.all_night ? ' — fine as it is.' : (e.now && e.now.stop_by ? ' — at this setting, stop by <b>' +
+          esc(fmtTime(e.now.stop_by)) + '</b>.' : '.')) + '</p>' : '') +
+      (e.solar_charging || e.afternoon_sun ? '<p class="ev-seen">There’s still sun on the roof — these are ' +
+        'tonight’s <b>least</b> figures; check again after sunset.</p>' : '') +
       '<p class="ev-sum">Battery <b>' + Math.round(e.soc) + '%</b> · ' + e.available_kwh + ' kWh above the ' +
       e.reserve_pct + '% reserve · the house needs ~' + e.house_kwh + ' kWh until <b>' +
       esc(fmtTime(e.until)) + '</b>' + evUntilNote(e) + ' · <b>' + Math.max(0, e.spare_kwh) + ' kWh</b> to spare.</p>' +
@@ -4645,6 +4645,11 @@
     if (!cur) return null;                       // a step the planner doesn't know
     if (cur.all_night) {
       return { cls: 'is-ok', k: head, big: 'Fine until ' + fmtTime(e.until) + ' ✓', sub: e.caution_short || '' };
+    }
+    if (e.afternoon_sun) {
+      /* there's sun still to come today that isn't counted: a time, not an alarm */
+      return { cls: '', k: head, big: cur.stop_by ? 'For now: stop by ' + fmtTime(cur.stop_by) : 'Check again after sunset',
+               sub: 'Today’s remaining sun isn’t counted — firmer after sunset.' };
     }
     return { cls: 'is-warn', k: head,
              big: cur.stop_by ? 'Stop charging by ' + fmtTime(cur.stop_by) : 'Unplug — not enough battery',

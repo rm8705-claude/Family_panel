@@ -365,3 +365,45 @@ def test_runs_out_counts_the_forecast_sun_like_the_plan_does():
     assert "runs_out" in p and p["now"]["stop_by"]
     # left on at 10 A the battery reaches its reserve no earlier than "stop by" says
     assert after(p["runs_out"]) >= after(p["now"]["stop_by"])
+
+
+# ---- from the verification review
+
+def test_a_wrong_forecast_doesnt_say_running_on_solar():
+    """Forecast says the sun took over at 7; at 8 the meters say 1 kW of PV
+    against 2.5 kW of house + car. The battery is feeding the car."""
+    now = datetime(2026, 12, 4, 8, 0, tzinfo=db.LOCAL_TZ)
+    fc = _fc_days(now)
+    seed_with_pv(now, fc, k=6.0)
+    db.set_json_setting(energy.SOLAR_FC_KEY, fc)
+    p = energy.plan(CFG, 60, now, pv_w=1000, load_w=2500)
+    assert p["solar_now"] is False
+    assert p["until"] == "11:00" and p["until_reason"] == "free power"     # this morning, not tomorrow
+    assert not p["advice"].startswith("Solar is covering")
+
+
+def test_afternoon_figures_dont_send_anyone_to_unplug():
+    now = datetime(2026, 12, 4, 14, 30, tzinfo=db.LOCAL_TZ)
+    seed(now)
+    for m in range(40, 0, -5):
+        energy.record({"load_w": 600 + 1920, "pv_w": 1500, "battery_w": -1000, "soc": 50},
+                      now - timedelta(minutes=m))
+    p = energy.plan({**CFG, "free_window": "11:00-13:00"}, 50, now, pv_w=1500, load_w=2520)
+    assert p["detected"] and p["afternoon_sun"] is True
+    assert "switch" not in p and "runs_out" not in p
+
+
+def test_sunrise_fallback_uses_the_right_morning():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)          # no history at all
+    t = energy.solar_takes_over(now, "04:40", {"2026-12-04": "04:40", "2026-12-05": "04:41"})
+    assert t.strftime("%Y-%m-%d %H:%M") == "2026-12-05 06:11"
+    early = datetime(2026, 12, 5, 3, 0, tzinfo=db.LOCAL_TZ)
+    t = energy.solar_takes_over(early, "04:40", {"2026-12-05": "04:41"})
+    assert t.strftime("%Y-%m-%d %H:%M") == "2026-12-05 06:11"
+
+
+def test_morning_advice_doesnt_say_all_night():
+    now = datetime(2026, 12, 4, 5, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=0.4)
+    p = energy.plan(CFG, 95, now)
+    assert "all night" not in p["advice"] and " is fine" in p["advice"]

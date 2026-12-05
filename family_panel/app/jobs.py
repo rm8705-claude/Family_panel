@@ -6,6 +6,7 @@ db.mark_sync so /api/status always reflects reality. Logs go to stdout
 previous cache — the panel keeps rendering stale data offline.
 """
 import logging
+import time
 from datetime import datetime, timedelta
 
 import requests
@@ -223,8 +224,8 @@ def sample_energy(config: dict) -> None:
             return
         # first run: the last eight weeks from Home Assistant's statistics
         tried = db.get_json_setting(energy.BACKFILL_KEY + ":tried") or 0
-        if not db.get_json_setting(energy.BACKFILL_KEY) and __import__("time").time() - tried > 6 * 3600:
-            db.set_json_setting(energy.BACKFILL_KEY + ":tried", __import__("time").time())
+        if not db.get_json_setting(energy.BACKFILL_KEY) and time.time() - tried > 6 * 3600:
+            db.set_json_setting(energy.BACKFILL_KEY + ":tried", time.time())
             try:
                 n = energy.backfill(config, tile)
                 db.mark_sync("energy", True, f"back-filled {n} half-hours from Home Assistant")
@@ -238,8 +239,8 @@ def sample_energy(config: dict) -> None:
         except Exception:
             fc_age = None
         fc_tried = db.get_json_setting(energy.SOLAR_FC_KEY + ":tried") or 0
-        if (fc_age is None or fc_age > energy.FC_MAX_AGE_S) and __import__("time").time() - fc_tried > 900:
-            db.set_json_setting(energy.SOLAR_FC_KEY + ":tried", __import__("time").time())
+        if (fc_age is None or fc_age > energy.FC_MAX_AGE_S) and time.time() - fc_tried > 900:
+            db.set_json_setting(energy.SOLAR_FC_KEY + ":tried", time.time())
             try:
                 import trips
                 energy.refresh_solar_forecast(trips.home(config))
