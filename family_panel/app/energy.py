@@ -382,7 +382,11 @@ def dull_tomorrow(fc: dict | None, now: datetime, morning: datetime | None = Non
 
 
 # ---------------------------------------------------------------- the plan
-DEFAULT_KW = 0.6            # an unknown half-hour, until there's history
+# An unknown half-hour, until there's history. ~1 kW: the household's own
+# Sungrow reports (Oct–Nov 2026) put an ordinary night at ~13 kWh of battery
+# over the ~12 h from sunset to solar take-over, evening cooking included —
+# 0.6 kW would have been optimistic.
+DEFAULT_KW = 1.0
 
 
 def _kw_at(base: dict, t: datetime) -> float:

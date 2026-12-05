@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import db
 from config import BASE_DIR, load_config, env
 
-APP_VERSION = "0.51.2"
+APP_VERSION = "0.51.3"
 
 CONFIG = load_config()
 db.init_db(CONFIG)
