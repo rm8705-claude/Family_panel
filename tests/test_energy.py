@@ -694,3 +694,19 @@ def test_a_battery_that_wont_last_says_when_it_runs_low():
     assert "21:00" < p["house_runs_out"] or p["house_runs_out"] < "06:30"
     full = energy.plan(CFG, 100, now)
     assert "house_runs_out" not in full
+
+
+def test_run_out_shown_at_the_usual_load_and_at_the_load_right_now():
+    """29 % of 30 kWh, 10 % reserve: 5.7 kWh usable. History says hot
+    nights pull ~2.3 kW; tonight the house is at 0.8 kW."""
+    now = datetime(2026, 12, 5, 20, 11, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=2.3)
+    for m in (15, 10, 5):
+        energy.record({"load_w": 800, "pv_w": 0, "battery_w": 800, "soc": 29}, now - timedelta(minutes=m))
+    p = energy.plan(CFG, 29, now)
+    assert p["available_kwh"] == 5.7
+    assert 2.1 <= p["plan_kw"] <= 2.5 and abs(p["live_kw"] - 0.8) < 0.05
+    # usual load: 5.7 * 0.95 / 2.3 = ~2.4 h -> about 22:30
+    assert "22:00" <= p["house_runs_out"] <= "23:00"
+    # right now: 5.7 * 0.95 / 0.8 = ~6.8 h -> about 03:00
+    assert "02:30" <= p["house_runs_out_now"] <= "03:30"

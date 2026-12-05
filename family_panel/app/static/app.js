@@ -4655,6 +4655,9 @@
     if (e.surplus) c.push(['ok', 'Solar spare ' + e.surplus.spare_kw.toFixed(1) + ' kW — plug in at ' + e.surplus.amps + ' A']);
     if (e.caution_short && !(e.tomorrow && e.tomorrow.ratio != null)) c.push(['warn', e.caution_short]);
     if (e.until_dir === 'later') c.push(['', 'Cloudy morning — solar later than usual']);
+    if (e.plan_kw != null && !evOutlook(e)) {
+      c.push(['', 'Planning ~' + e.plan_kw.toFixed(1) + ' kW' + (e.live_kw != null ? ' · now ' + e.live_kw.toFixed(1) + ' kW' : '')]);
+    }
     if (e.night_temp != null) {
       c.push(['', Math.round(e.night_temp) + ' °C night' + (e.similar_nights ? ' · ' + e.similar_nights + ' like it' : ' · cautious')]);
     }
@@ -4730,7 +4733,14 @@
            the forecast, not with the battery. The battery's own figure is
            what's spare, or when it runs low if it won't make it. */
         var to = (e.until_reason === 'free power' ? 'free power at ' : 'the sun at ') + fmtTime(e.until);
-        if (e.house_runs_out) line = 'Runs low about ' + fmtTime(e.house_runs_out) + ' — short of ' + to;
+        if (e.house_runs_out) {
+          line = 'Runs low ~' + fmtTime(e.house_runs_out) + ' at the usual' +
+            (e.plan_kw != null ? ' ~' + e.plan_kw.toFixed(1) + ' kW' : '') + ' — short of ' + to;
+          if (e.live_kw != null) {
+            line2 = 'At the current ' + e.live_kw.toFixed(1) + ' kW: ' +
+              (e.house_runs_out_now ? 'lasts until ~' + fmtTime(e.house_runs_out_now) : 'lasts until ' + to);
+          }
+        }
         else if (e.spare_kwh != null && e.spare_kwh <= 0.3) line = 'Just lasts until ' + to + ' · nothing spare';
         else line = 'Lasts until ' + to + ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare';
       }
@@ -4760,7 +4770,7 @@
     var p = powerSummary();
     if (!p) { host.hidden = true; return; }
     var pct = p.f.pct != null ? Math.round(p.f.pct) + '%' : '–';
-    host.textContent = 'Battery ' + pct + (p.line ? ' · ' + p.line : '');
+    host.textContent = 'Battery ' + pct + (p.line ? ' · ' + p.line : '') + (p.line2 ? ' · ' + p.line2 : '');
     host.hidden = false;
   }
 

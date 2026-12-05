@@ -956,11 +956,27 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     spare = avail - need
     out.update(available_kwh=round(avail, 1), house_kwh=round(need, 1), spare_kwh=round(spare, 1),
                capacity_kwh=cap, reserve_pct=res)
+    # What the plan assumes, said out loud: the average the house is planned
+    # to draw from the battery until the hand-over (the upper quarter of
+    # nights like tonight), against what it's drawing right now (the last
+    # 15 minutes, less the car).
+    hours_left = (until - now).total_seconds() / 3600
+    if hours_left > 0.25:
+        out["plan_kw"] = round(need * INVERTER_EFF / hours_left, 2)
+    rec = [r["load_w"] for r in _rows(now - timedelta(minutes=16))[-3:] if r["load_w"] is not None]
+    live_kw = None
+    if len(rec) >= 2:
+        live_kw = max(0.0, sum(rec) / len(rec) / 1000 - (ev_kw(seen["amps"], config) if seen else 0.0))
+        out["live_kw"] = round(live_kw, 2)
     # Short of the hand-over even with no car: when the battery reaches its
-    # reserve at the usual load — the time that actually moves as it drains.
+    # reserve at the usual load — and, beside it, at the load right now (a
+    # quiet night with the aircons off can be far from the usual one).
     if spare < 0 and not free_now and not solar_now:
         ro = _runs_out(base, fc, k, avail, 0, config, now, until)
         out["house_runs_out"] = _hhmm(ro) if ro else None
+        if live_kw is not None and live_kw > 0.05:
+            t_now = now + timedelta(hours=avail * INVERTER_EFF / live_kw)
+            out["house_runs_out_now"] = _hhmm(t_now) if t_now < until else None
     hours_to_go = max(0.0, (until - now).total_seconds() / 3600)
     for a in _cfg_amps(config):
         draw = ev_kw(a, config) / INVERTER_EFF           # battery kWh per hour of charging
