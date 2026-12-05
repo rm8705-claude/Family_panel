@@ -2510,6 +2510,8 @@
     if (sp) items.push({ key: 'sports', html: sp });
     var fu = fuelTile();
     if (fu) items.push({ key: 'fuel', html: fu });
+    /* straight to the black screen, no waiting out the idle timer */
+    items.push({ key: 'saver', html: saverTile() });
     /* the saved order (Settings -> Arrange home tiles) — the server already
        sorts the HA tiles by it; this places the sports tile too, and in
        arrange mode the order being edited wins */
@@ -2603,6 +2605,25 @@
   }
 
   /* ---- cheapest fuel nearby (Queensland Fuel Price Reporting) ---- */
+  function saverTile() {
+    return '<div class="tile is-saver" data-act="saver-now" role="button" tabindex="0" aria-label="Screensaver now">' +
+      '<div class="t-label">Screen</div>' +
+      '<div class="sv-tile-ic">' + svg('<path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/>') + '</div>' +
+      '<div class="t-sub">Screensaver</div></div>';
+  }
+
+  /* The tile: the black screen now — or, inside the sleep hours, the
+     sleep screen (the same as the wall would have gone to by itself). */
+  function saverNow() {
+    closeSheet();
+    if (inSleepWindow()) {
+      state.wakeUntil = 0;
+      updateSleep();
+      return;
+    }
+    svStart();
+  }
+
   function fuelTile() {
     var f = D.fuel;
     if (!f || !f.available || !(f.cheapest || []).length) return '';
@@ -7736,6 +7757,7 @@
       case 'weather-open': openWeatherSheet(); break;
       case 'climate-open': openClimateSheet(); break;
       case 'solar-open': openSolarSheet(); break;
+      case 'saver-now': saverNow(); break;
       case 'close-sheet': closeSheet(); break;
       case 'scrim': if (e.target === el) closeSheet(); break;
       default: break;
@@ -10253,6 +10275,7 @@
         charge_now: null };
     }
     if (path === '/api/energy/ev') {
+      if (Q.get('ev') === '0') return { available: false };      // ?ev=0: no car card
       return { available: true, detected: true, amps_now: 8, soc: 64, available_kwh: 16.2, house_kwh: 9.8,
         spare_kwh: 6.4, reserve_pct: 10, until: '06:50', until_reason: 'solar', usual_until: '06:20',
         until_dir: 'later', forecast: true, days_learned: 56, live_days: 3, suggest: 6, runs_out: '04:40',

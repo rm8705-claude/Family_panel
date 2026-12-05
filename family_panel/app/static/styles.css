@@ -1421,24 +1421,26 @@ ul, ol { list-style: none; }
   color: #FFFFFF;
 }
 .sv-music[hidden] { display: none; }
-.svm-row { display: flex; align-items: center; gap: 0.875rem; min-width: 0; }
+.svm-row { display: flex; align-items: center; gap: 1.25rem; min-width: 0; }
 .svm-art {
   position: relative;
   flex: 0 0 auto;
-  width: 4rem;
-  height: 4rem;
-  border-radius: 0.5rem;
+  width: 13rem;
+  height: 13rem;
+  border-radius: 0.75rem;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.08);
   display: grid;
   place-items: center;
   color: rgba(255, 255, 255, 0.6);
 }
-.svm-art svg { width: 1.75rem; height: 1.75rem; }
+.svm-art svg { width: 4.5rem; height: 4.5rem; }
 .svm-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .svm-txt { display: flex; flex-direction: column; min-width: 0; }
-.svm-t { font-size: 1.375rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.svm-a { font-size: 1rem; color: rgba(255, 255, 255, 0.75); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the song, big enough to read from the couch: two lines before it gives up */
+.svm-t { font-size: 3rem; font-weight: 700; line-height: 1.15; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.svm-a { font-size: 1.75rem; margin-top: 0.25rem; color: rgba(255, 255, 255, 0.75); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-ev.is-warn { border-left-color: #F2C14E; }
 .sv-ev .ev-k { font-size: 1.125rem; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.75); }
 .sv-ev .ev-big { font-size: 2.75rem; font-weight: 700; line-height: 1.1; }
@@ -1446,7 +1448,8 @@ ul, ol { list-style: none; }
 /* the saver cards wrap inside their column — the panel's own .ev-big/.ev-sub
    are one-liners (nowrap), which on a 1024 screen pushed the card wider than
    the column and the column clipped its left edge */
-.sv-ev, .sv-music { max-width: min(44vw, 100%); box-sizing: border-box; }
+.sv-ev { max-width: min(44vw, 100%); box-sizing: border-box; }
+.sv-music { max-width: min(52vw, 100%); box-sizing: border-box; }
 .sv-ev .ev-big, .sv-ev .ev-sub, .sv-ev .ev-k,
 .sleep-ev .ev-big, .sleep-ev .ev-sub { white-space: normal; }
 .sv-right { flex: 0 1 auto; }
@@ -6128,3 +6131,8 @@ html[data-theme="night"] select.inp {
   .mo-ev { font-size: 0.6875rem; }
   .mo-ev .mono { display: inline; }
 }
+
+/* the "screensaver now" tile — fills the Home row's spare slot */
+.tile.is-saver { cursor: pointer; display: flex; flex-direction: column; }
+.tile.is-saver .sv-tile-ic { flex: 1 1 auto; display: grid; place-items: center; color: var(--ink-2); }
+.tile.is-saver .sv-tile-ic svg { width: 2.25rem; height: 2.25rem; }
