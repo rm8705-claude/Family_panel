@@ -4549,10 +4549,12 @@
   /* the night being planned, by temperature: a hot night runs the bedroom
      aircons, so it's planned from other hot nights */
   function evNightHtml(e) {
-    if (e.night_temp == null) return '';
+    if (e.night_temp == null) {
+      return '<p class="muted2 ev-learn">No temperature forecast for tonight — planned cautiously from all nights.</p>';
+    }
     return '<p class="muted2 ev-learn">Tonight ~' + Math.round(e.night_temp) + ' °C overnight — ' +
       (e.similar_nights ? 'planned from ' + e.similar_nights + ' nights within ' + e.similar_tol + ' °C of it.'
-        : 'not enough nights that warm (or cool) yet, so planned from all nights.') + '</p>';
+        : 'not enough nights like it yet, so planned cautiously from all nights.') + '</p>';
   }
 
   function evPlanHtml() {

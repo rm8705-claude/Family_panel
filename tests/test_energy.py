@@ -476,3 +476,48 @@ def test_first_sighting_of_the_car_is_remembered():
     assert energy.plan(CFG, 80, now)["detected"]
     assert energy.first_car_date(CFG) == "2026-12-05"
     assert energy.first_car_date({**CFG, "ev_first_charge": "2026-12-01"}) == "2026-12-01"
+
+
+# ---- from the warm-night review: always lean cautious overnight
+
+def _mixed_history(now, hot_share_every=3, days=24, hot_kw=1.4, mild_kw=0.5):
+    t = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    while t < now - timedelta(minutes=20):
+        ev = energy._night_of(t)
+        hot = int(ev[-2:]) % hot_share_every == 0
+        night = t.hour >= 21 or t.hour < 6
+        energy.record({"load_w": (hot_kw if (hot and night) else mild_kw) * 1000, "pv_w": 0,
+                       "battery_w": 0, "soc": 90}, t)
+        t += timedelta(minutes=5)
+
+
+def test_no_forecast_for_tonight_plans_cautiously_not_at_the_middle():
+    now = datetime(2026, 12, 4, 20, 0, tzinfo=db.LOCAL_TZ)
+    _mixed_history(now, hot_share_every=2)                 # about half the nights hot
+    p = energy.plan(CFG, 90, now)                          # no forecast store at all
+    assert p["night_temp"] is None and p["night_basis"].startswith("all nights")
+    base = energy.baseline(now, config=CFG)
+    assert energy.normal_kw(base, now.replace(hour=23)) == 1.4      # upper quarter, not ~0.95
+
+
+def test_patchy_nights_dont_count_as_similar():
+    now = datetime(2026, 12, 4, 20, 0, tzinfo=db.LOCAL_TZ)
+    t = now - timedelta(days=3)
+    for h in range(3):                                      # three readings is not a night
+        energy.record({"load_w": 500, "pv_w": 0, "battery_w": 0, "soc": 90}, t + timedelta(hours=h))
+    rows = energy._rows(now - timedelta(weeks=8))
+    assert energy.night_coverage(rows) == set()
+
+
+def test_a_bad_first_charge_date_is_ignored_and_a_short_one_fixed():
+    assert energy.first_car_date({"ev_first_charge": "2026-12-5"}) == "2026-12-05"
+    assert energy.first_car_date({"ev_first_charge": "5/12/2026"}) is None
+
+
+def test_the_level_match_alone_doesnt_set_the_first_charge_date():
+    now = datetime(2026, 12, 5, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now)
+    for m in (15, 10, 5):                                   # 15 min at a step over usual, no switch-on seen
+        energy.record({"load_w": 600 + 1920, "pv_w": 0, "battery_w": 0, "soc": 80}, now - timedelta(minutes=m))
+    p = energy.plan(CFG, 80, now)
+    assert p["detected"] and energy.first_car_date(CFG) is None

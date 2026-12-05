@@ -179,7 +179,10 @@ def first_car_date(config: dict | None) -> str | None:
     — a bedroom aircon that happens to look like a charger stays in."""
     own = str((config or {}).get("ev_first_charge") or "").strip()
     if own:
-        return own
+        try:
+            return datetime.strptime(own, "%Y-%m-%d").strftime("%Y-%m-%d")   # "2026-12-5" -> "2026-12-05"
+        except ValueError:
+            log.warning("ev_first_charge %r isn't a YYYY-MM-DD date — ignored", own)
     return (db.get_json_setting(FIRST_CAR_KEY) or {}).get("date")
 
 
@@ -191,13 +194,41 @@ def _night_of(t: datetime) -> str:
 NIGHT_HOURS = set(range(16, 24)) | set(range(0, 11))   # where "similar nights" apply
 
 
+NIGHT_Q = 0.75               # overnight is planned at the upper quarter, not the middle
+NIGHT_MIN_COVER = 0.6        # a night counts once 60 % of its half-hours have readings
+
+
+def _q(vals: list, q: float) -> float:
+    v = sorted(vals)
+    return v[min(len(v) - 1, int(q * len(v)))]
+
+
+def night_coverage(rows: list) -> set:
+    """Evenings with readings for at least 60 % of their overnight half-hours
+    — a patchy night can't stand in for a whole one."""
+    slots = {}
+    for r in rows:
+        if r["load_w"] is None:
+            continue
+        t = _local(r["ts"])
+        if t.hour in NIGHT_HOURS:
+            slots.setdefault(_night_of(t), set()).add(_slot(t))
+    need = NIGHT_MIN_COVER * len(NIGHT_HOURS) * 60 / SLOT_MIN
+    return {d for d, ss in slots.items() if len(ss) >= need}
+
+
 def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
-             nights: set | None = None) -> dict:
+             nights: set | None = None, rows: list | None = None) -> dict:
     """{(weekday, slot): kW} median house load, and {slot: kW} for any day —
-    learned from car-free time only (see ev_stretches). With `nights` (a set
-    of evening dates), also {"night": {slot: kW}} from those nights alone."""
-    by_day, by_slot, day_dates, by_night = {}, {}, {}, {}
-    rows = _rows(now - timedelta(weeks=weeks))
+    learned from car-free time only (see ev_stretches) — and {"night":
+    {slot: kW}} for the overnight half-hours: the UPPER QUARTER (not the
+    middle) over `nights` (evenings like tonight) or, without them, over all
+    well-covered nights. Aircon is on or off; planning a night at its middle
+    is planning it as the night the aircon stayed off."""
+    by_day, by_slot, day_dates, by_night, night_dates = {}, {}, {}, {}, {}
+    rows = rows if rows is not None else _rows(now - timedelta(weeks=weeks))
+    covered = night_coverage(rows)
+    use_nights = (nights & covered) if nights else covered
     first = first_car_date(config)
     car = ev_stretches([r for r in rows if first and _local(r["ts"]).strftime("%Y-%m-%d") >= first],
                        config) if first else set()
@@ -212,12 +243,15 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
         by_day.setdefault(key, []).append(r["load_w"] / 1000)
         day_dates.setdefault(key, set()).add(t.date())
         by_slot.setdefault(_slot(t), []).append(r["load_w"] / 1000)
-        if nights and t.hour in NIGHT_HOURS and _night_of(t) in nights:
+        if t.hour in NIGHT_HOURS and _night_of(t) in use_nights:
             by_night.setdefault(_slot(t), []).append(r["load_w"] / 1000)
+            night_dates.setdefault(_slot(t), set()).add(_night_of(t))
     # a weekday half-hour is trusted once it has been seen on two days or more
     return {"day": {k: median(v) for k, v in by_day.items() if len(v) >= 3 and len(day_dates[k]) >= 2},
             "slot": {k: median(v) for k, v in by_slot.items() if v},
-            "night": {k: median(v) for k, v in by_night.items() if len(v) >= 3}}
+            "night": {k: _q(v, NIGHT_Q) for k, v in by_night.items()
+                      if len(v) >= 3 and len(night_dates[k]) >= 2},
+            "covered_nights": covered}
 
 
 def normal_kw(base: dict, when: datetime) -> float | None:
@@ -242,7 +276,7 @@ MIN_SIMILAR_NIGHTS = 4
 
 
 def night_temps(fc: dict | None) -> dict:
-    """{evening date: mean temperature 18:00–06:00} from the forecast store
+    """{evening date: mean temperature at 19:00…06:00} from the forecast store
     (which carries the last 60 days as well as the next three)."""
     if not fc:
         return {}
@@ -608,11 +642,13 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     # "Usual" for the night being planned comes from nights of similar
     # temperature, so a hot night counts the aircons.
     tonight = (morning - timedelta(days=1)).strftime("%Y-%m-%d")
-    have = {_night_of(_local(r["ts"])) for r in _rows(now - timedelta(weeks=8))}
-    sim, night_t, tol = similar_nights(fc, tonight, have)
-    base = baseline(now, config=config, nights=sim or None)
+    rows = _rows(now - timedelta(weeks=8))                 # read once, used twice
+    sim, night_t, tol = similar_nights(fc, tonight, night_coverage(rows))
+    base = baseline(now, config=config, nights=sim or None, rows=rows)
     seen = detect(config, base, now)
-    if seen and not first_car_date(config):
+    # Only the charger's own switch-on jump sets the first-charge date — the
+    # level match could be an aircon, and setting the date starts filtering.
+    if seen and seen.get("how") == "start" and not first_car_date(config):
         db.set_json_setting(FIRST_CAR_KEY, {"date": now.strftime("%Y-%m-%d")})
     if amps_now is None and seen:
         amps_now = seen["amps"]
@@ -635,7 +671,8 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
            "free_window": fw, "free_now": free_now, "free_until": _hhmm(free_end) if free_end else None,
            "solar_now": solar_now,
            "night_temp": round(night_t, 1) if night_t is not None else None,
-           "similar_nights": len(sim), "similar_tol": tol}
+           "similar_nights": len(sim), "similar_tol": tol,
+           "night_basis": "similar" if sim else "all nights (cautious)"}
     # Afternoon: the roof is still filling the battery, so tonight's figures
     # are a floor, not the answer.
     out["solar_charging"] = bool(pv_w is not None and load_w is not None and pv_w > load_w + 200
