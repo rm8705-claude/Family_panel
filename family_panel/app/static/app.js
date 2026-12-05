@@ -4598,6 +4598,27 @@
     return o.amps + ' A — stop by ' + fmtTime(o.stop_by);
   }
 
+  /* The forecast, in the black screen's own words, plus tomorrow's sun —
+     so the solar menu and the black screen never tell two stories. */
+  function evForecastHtml(e) {
+    var p = powerSummary(), rows = [];
+    if (p && p.line) rows.push(['', p.line]);
+    if (p && p.line2) rows.push(['warn', p.line2]);
+    var t = e.tomorrow;
+    if (t && t.ratio != null) {
+      var day = t.day === 'today' ? 'Today' : 'Tomorrow';
+      var fw = String(e.free_window || '11:00-14:00').split('-');
+      rows.push([t.dull ? 'warn' : '', day + '’s sun: ~' + Math.round(t.ratio * 100) + '% of usual' +
+        (e.until && e.until_reason === 'solar' ? ' · covers the house from ' + fmtTime(e.until) :
+          (e.until_reason === 'free power' ? ' · battery to ' + fmtTime(e.until) + ', then free power' : '')) +
+        (t.dull ? ' — charge free ' + fmtTime(fw[0]) + '–' + fmtTime(fw[1]) + ' instead' : '')]);
+    }
+    if (!rows.length) return '';
+    return '<div class="evx-fc">' + rows.map(function (r) {
+      return '<p class="evx-fc-line' + (r[0] ? ' is-' + r[0] : '') + '">' + esc(r[1]) + '</p>';
+    }).join('') + '</div>';
+  }
+
   function evChipsHtml(e) {
     var c = [];
     if (e.detected) c.push(['now', 'Car charging ~' + e.amps_now + ' A']);
@@ -4607,12 +4628,11 @@
     if (e.free_now && e.switch) c.push(['ok', 'Free power: set ' + e.suggest + ' A']);
     var o = evOutlook(e);
     if (o) {
-      if (o.busy) c.push(['warn', olBusyLine(o)]);
       if (o.nowcast < 0.8) c.push(['', 'Cloudier than forecast right now']);
       if (o.roof === 'rough') c.push(['', 'Afternoon sun still being learned']);
     } else if (e.solar_charging || e.afternoon_sun) c.push(['', 'Sun still up — firmer after sunset']);
     if (e.surplus) c.push(['ok', 'Solar spare ' + e.surplus.spare_kw.toFixed(1) + ' kW — plug in at ' + e.surplus.amps + ' A']);
-    if (e.caution_short) c.push(['warn', e.caution_short]);
+    if (e.caution_short && !(e.tomorrow && e.tomorrow.ratio != null)) c.push(['warn', e.caution_short]);
     if (e.until_dir === 'later') c.push(['', 'Cloudy morning — solar later than usual']);
     if (e.night_temp != null) {
       c.push(['', Math.round(e.night_temp) + ' °C night' + (e.similar_nights ? ' · ' + e.similar_nights + ' like it' : ' · cautious')]);
@@ -4654,8 +4674,8 @@
         '<span class="evx-k">by ' + esc(fmtTime(o.evening)) + '</span></div>' +
         '<div class="evx-stat"><span class="evx-big mono">' + Math.max(0, o.tonight.spare_kwh).toFixed(1) + '</span>' +
         '<span class="evx-k">kWh spare tonight</span></div></div>';
-      return '<div class="ev-plan"><div class="pf-title">EV charging</div>' + head +
-        '<p class="evx-adv">' + esc(olAdvice(e, o)) + '</p>' + evChipsHtml(e) + '</div>';
+      return '<div class="ev-plan"><div class="pf-title">Battery and EV forecast</div>' + head +
+        '<p class="evx-adv">' + esc(olAdvice(e, o)) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + '</div>';
     }
     var tiles = (e.free_now || e.solar_now || !(e.options || []).length) ? '' :
       '<div class="evx-tiles">' + e.options.map(function (o) {
@@ -4665,8 +4685,8 @@
           '<span class="evx-t">' + (o.all_night ? 'All night ✓' : (o.hours ? 'Stop ' + esc(fmtTime(o.stop_by)) : 'Not tonight')) + '</span>' +
           '<span class="evx-km">' + (o.km ? '~' + o.km + ' km' : '') + '</span></div>';
       }).join('') + '</div>';
-    return '<div class="ev-plan"><div class="pf-title">EV charging</div>' + head + tiles +
-      '<p class="evx-adv">' + esc(evShortAdvice(e)) + '</p>' + evChipsHtml(e) + '</div>';
+    return '<div class="ev-plan"><div class="pf-title">Battery and EV forecast</div>' + head + tiles +
+      '<p class="evx-adv">' + esc(evShortAdvice(e)) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + '</div>';
   }
 
   /* ---- battery and power, on the screensaver and the sleep screen ---- */
@@ -10230,7 +10250,8 @@
         spare_kwh: 6.4, reserve_pct: 10, until: '06:50', until_reason: 'solar', usual_until: '06:20',
         until_dir: 'later', forecast: true, days_learned: 56, live_days: 3, suggest: 6, runs_out: '04:40',
         free_window: '11:00-14:00', free_now: false, free_until: null, solar_now: false, solar_charging: false,
-        same_energy_kwh: 6.1, surplus: null, night_temp: 23.4, similar_nights: 9, similar_tol: 1.5,
+        same_energy_kwh: 6.1, surplus: null, night_temp: 23.4,
+        tomorrow: { ratio: 0.4, dull: true, day: 'tomorrow' }, similar_nights: 9, similar_tol: 1.5,
         last_night: { night: '2026-12-04', until: '06:20', predicted_kwh: 12.6, house_kwh: 13.1, car_kwh: 6.2,
           battery_kwh: 20.1, night_temp: 22.1, enough_data: true, diff_pct: 4 },
         check_avg_pct: 6, check_bias_pct: 3, check_nights: 5,

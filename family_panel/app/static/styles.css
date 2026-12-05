@@ -1323,6 +1323,9 @@ ul, ol { list-style: none; }
 /* EV charging: the planner under the power flow, and the screensaver card */
 .ev-host { grid-column: 1 / -1; }
 .ev-plan { border-top: 1px solid var(--hair); padding-top: 1rem; }
+.evx-fc { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.25rem 0 0.625rem; }
+.evx-fc-line { margin: 0; font-size: 1.0625rem; color: var(--ink-2); }
+.evx-fc-line.is-warn { color: color-mix(in srgb, var(--ink) 55%, #C98A0B 45%); }
 .ev-seen { margin: 0.5rem 0 0; font-size: 1rem; }
 .ev-sum { margin: 0.5rem 0 0.75rem; font-size: 0.9375rem; color: var(--ink-2); line-height: 1.5; }
 .ev-sum b, .ev-seen b { color: var(--ink); }
