@@ -15,8 +15,10 @@ def fresh():
     with conn:
         conn.execute("DELETE FROM energy_samples")
     db.set_json_setting(energy.SOLAR_FC_KEY, None)
+    db.set_json_setting(energy.FIRST_CAR_KEY, None)
     yield
     db.set_json_setting(energy.SOLAR_FC_KEY, None)
+    db.set_json_setting(energy.FIRST_CAR_KEY, None)
     with conn:
         conn.execute("DELETE FROM energy_samples")
 
@@ -100,9 +102,10 @@ def test_learns_the_house_even_when_the_car_is_on_most_nights():
         t += timedelta(minutes=5)
     for m in (15, 10, 5):
         energy.record({"load_w": 600 + 1840, "pv_w": 0, "battery_w": 0, "soc": 70}, now - timedelta(minutes=m))
-    base = energy.baseline(now, config=CFG)
+    cfg = {**CFG, "ev_first_charge": "2026-11-01"}       # the car's been here all fortnight
+    base = energy.baseline(now, config=cfg)
     assert abs(energy.normal_kw(base, now.replace(hour=22, minute=0)) - 0.6) < 0.05
-    p = energy.plan(CFG, 70, now)
+    p = energy.plan(cfg, 70, now)
     assert p["detected"] and p["amps_now"] == 8
     assert 5.5 <= p["house_kwh"] <= 6.0
 
@@ -407,3 +410,69 @@ def test_morning_advice_doesnt_say_all_night():
     seed(now, night_kw=0.4)
     p = energy.plan(CFG, 95, now)
     assert "all night" not in p["advice"] and " is fine" in p["advice"]
+
+
+
+# ---- bedroom aircons: hot nights planned from hot nights
+
+def _temps_fc(now, temps_by_evening):
+    """A forecast store whose overnight temperatures follow the given
+    {evening date: °C}; no sun (radiation 0) — only the temperatures matter."""
+    hours = {}
+    for d, temp in temps_by_evening.items():
+        start = datetime.strptime(d, "%Y-%m-%d").replace(hour=12)
+        for h in range(24):
+            t = start + timedelta(hours=h)
+            hours[t.strftime("%Y-%m-%dT%H:00")] = {"rad": 0.0, "cloud": 0, "temp": temp}
+    return {"at": "x", "hours": hours}
+
+
+def test_hot_night_is_planned_from_hot_nights():
+    now = datetime(2026, 12, 4, 19, 0, tzinfo=db.LOCAL_TZ)
+    temps, hot = {}, set()
+    t = (now - timedelta(days=21)).replace(hour=0, minute=0, second=0, microsecond=0)
+    while t < now - timedelta(minutes=20):
+        evening = energy._night_of(t)
+        warm = int(evening[-2:]) % 3 == 0                   # every third night is a hot one
+        if warm:
+            hot.add(evening)
+        temps[evening] = 25.0 if warm else 19.0
+        night = t.hour >= 21 or t.hour < 6
+        load = (2.2 if warm else 0.6) if night else 0.6     # bedroom aircons on hot nights
+        energy.record({"load_w": load * 1000, "pv_w": 0, "battery_w": 0, "soc": 90}, t)
+        t += timedelta(minutes=5)
+    temps["2026-12-04"] = 25.2                               # tonight: hot
+    db.set_json_setting(energy.SOLAR_FC_KEY, _temps_fc(now, temps))
+    p = energy.plan(CFG, 90, now)
+    assert p["night_temp"] == 25.2 and p["similar_nights"] >= 4 and p["similar_tol"] == 1.5
+    hot_need = p["house_kwh"]
+    temps["2026-12-04"] = 19.1                               # same history, tonight mild
+    db.set_json_setting(energy.SOLAR_FC_KEY, _temps_fc(now, temps))
+    mild_need = energy.plan(CFG, 90, now)["house_kwh"]
+    assert hot_need > mild_need + 10                         # ~9 h of aircon at 1.6 kW extra
+
+
+def test_nothing_filtered_as_car_before_the_first_charge():
+    """A bedroom aircon that starts with a charger-sized jump and holds stays
+    in 'usual' until the car has actually been seen."""
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    t = (now - timedelta(days=10)).replace(hour=0, minute=0, second=0, microsecond=0)
+    while t < now - timedelta(minutes=20):
+        on_night = int(energy._night_of(t)[-2:]) % 10 < 7          # 7 nights in 10
+        ac = (22 <= t.hour or t.hour < 2) and on_night
+        energy.record({"load_w": 600 + (1920 if ac else 0), "pv_w": 0, "battery_w": 0, "soc": 80}, t)
+        t += timedelta(minutes=5)
+    base = energy.baseline(now, config=CFG)
+    assert abs(energy.normal_kw(base, now.replace(hour=23)) - 2.52) < 0.05     # kept as house load
+    base = energy.baseline(now, config={**CFG, "ev_first_charge": "2026-11-20"})
+    assert abs(energy.normal_kw(base, now.replace(hour=23)) - 0.6) < 0.05      # once told, filtered
+
+
+def test_first_sighting_of_the_car_is_remembered():
+    now = datetime(2026, 12, 5, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now)
+    for m in range(40, 0, -5):
+        energy.record({"load_w": 600 + 1920, "pv_w": 0, "battery_w": 0, "soc": 80}, now - timedelta(minutes=m))
+    assert energy.plan(CFG, 80, now)["detected"]
+    assert energy.first_car_date(CFG) == "2026-12-05"
+    assert energy.first_car_date({**CFG, "ev_first_charge": "2026-12-01"}) == "2026-12-01"

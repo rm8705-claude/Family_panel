@@ -4546,6 +4546,15 @@
       esc(fmtTime(e.usual_until)) + ' — ' + (later ? 'cloud forecast' : 'clear start forecast') + ')</span>';
   }
 
+  /* the night being planned, by temperature: a hot night runs the bedroom
+     aircons, so it's planned from other hot nights */
+  function evNightHtml(e) {
+    if (e.night_temp == null) return '';
+    return '<p class="muted2 ev-learn">Tonight ~' + Math.round(e.night_temp) + ' °C overnight — ' +
+      (e.similar_nights ? 'planned from ' + e.similar_nights + ' nights within ' + e.similar_tol + ' °C of it.'
+        : 'not enough nights that warm (or cool) yet, so planned from all nights.') + '</p>';
+  }
+
   function evPlanHtml() {
     var e = evNow();
     if (!e) return '';
@@ -4579,6 +4588,7 @@
       '<p class="ev-sum">Battery <b>' + Math.round(e.soc) + '%</b> · ' + e.available_kwh + ' kWh above the ' +
       e.reserve_pct + '% reserve · the house needs ~' + e.house_kwh + ' kWh until <b>' +
       esc(fmtTime(e.until)) + '</b>' + evUntilNote(e) + ' · <b>' + Math.max(0, e.spare_kwh) + ' kWh</b> to spare.</p>' +
+      evNightHtml(e) +
       (e.warning ? '<p class="ev-warn">' + esc(e.warning) + '</p>' : '') +
       (e.caution ? '<p class="ev-caution">' + esc(e.caution) + '</p>' : '') +
       (e.surplus ? '<p class="ev-surplus">Solar to spare right now: <b>' + e.surplus.spare_kw.toFixed(1) +
@@ -10280,7 +10290,7 @@
         spare_kwh: 6.4, reserve_pct: 10, until: '06:50', until_reason: 'solar', usual_until: '06:20',
         until_dir: 'later', forecast: true, days_learned: 56, live_days: 3, suggest: 6, runs_out: '04:40',
         free_window: '11:00-14:00', free_now: false, free_until: null, solar_now: false, solar_charging: false,
-        same_energy_kwh: 6.1, surplus: null,
+        same_energy_kwh: 6.1, surplus: null, night_temp: 23.4, similar_nights: 9, similar_tol: 1.5,
         caution: 'Tomorrow looks dull (about 40% of the usual sun), so the battery may not refill — what the car takes now could come from the grid later. The free 11:00–14:00 window is the safer way to charge.',
         caution_short: 'Tomorrow looks dull — the free 11:00–14:00 window is safer.',
         switch: 'Switch to 6 A: unplug at the car, press the charger\'s button to 6 A, plug back in.',

@@ -169,12 +169,38 @@ def ev_stretches(rows: list, config: dict | None = None) -> set:
 
 
 
-def baseline(now: datetime, weeks: int = 8, config: dict | None = None) -> dict:
+FIRST_CAR_KEY = "energy:first_car"
+
+
+def first_car_date(config: dict | None) -> str | None:
+    """The day the car was first charged here ("YYYY-MM-DD"): the add-on
+    option ev_first_charge, else the first day the panel saw it. Before it
+    there's no car in the history, so nothing there is filtered out as "car"
+    — a bedroom aircon that happens to look like a charger stays in."""
+    own = str((config or {}).get("ev_first_charge") or "").strip()
+    if own:
+        return own
+    return (db.get_json_setting(FIRST_CAR_KEY) or {}).get("date")
+
+
+def _night_of(t: datetime) -> str:
+    """The evening a moment belongs to: before noon it's last night's."""
+    return (t - timedelta(days=1) if t.hour < 12 else t).strftime("%Y-%m-%d")
+
+
+NIGHT_HOURS = set(range(16, 24)) | set(range(0, 11))   # where "similar nights" apply
+
+
+def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
+             nights: set | None = None) -> dict:
     """{(weekday, slot): kW} median house load, and {slot: kW} for any day —
-    learned from car-free time only (see ev_stretches)."""
-    by_day, by_slot, day_dates = {}, {}, {}
+    learned from car-free time only (see ev_stretches). With `nights` (a set
+    of evening dates), also {"night": {slot: kW}} from those nights alone."""
+    by_day, by_slot, day_dates, by_night = {}, {}, {}, {}
     rows = _rows(now - timedelta(weeks=weeks))
-    car = ev_stretches(rows, config)
+    first = first_car_date(config)
+    car = ev_stretches([r for r in rows if first and _local(r["ts"]).strftime("%Y-%m-%d") >= first],
+                       config) if first else set()
     # The last hour is what's being judged against "normal", so it can't be
     # part of normal — a car on right now would otherwise look usual.
     cutoff = db.to_utc_iso((now - timedelta(hours=1)).astimezone(db.UTC))
@@ -186,14 +212,65 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None) -> dict:
         by_day.setdefault(key, []).append(r["load_w"] / 1000)
         day_dates.setdefault(key, set()).add(t.date())
         by_slot.setdefault(_slot(t), []).append(r["load_w"] / 1000)
+        if nights and t.hour in NIGHT_HOURS and _night_of(t) in nights:
+            by_night.setdefault(_slot(t), []).append(r["load_w"] / 1000)
     # a weekday half-hour is trusted once it has been seen on two days or more
     return {"day": {k: median(v) for k, v in by_day.items() if len(v) >= 3 and len(day_dates[k]) >= 2},
-            "slot": {k: median(v) for k, v in by_slot.items() if v}}
+            "slot": {k: median(v) for k, v in by_slot.items() if v},
+            "night": {k: median(v) for k, v in by_night.items() if len(v) >= 3}}
 
 
 def normal_kw(base: dict, when: datetime) -> float | None:
+    """Usual load at `when`: overnight, from nights like tonight (similar
+    temperature — the bedroom aircons) when there are some; else that
+    weekday's half-hour; else that half-hour on any day."""
+    if when.hour in NIGHT_HOURS:
+        v = (base.get("night") or {}).get(_slot(when))
+        if v is not None:
+            return v
     v = base["day"].get((when.weekday(), _slot(when)))
     return v if v is not None else base["slot"].get(_slot(when))
+
+
+# ------------------------------------------------------- warm nights
+# Overnight use swings with the bedroom aircons: ~13 kWh on a mild night,
+# 19–28 on a hot one (the household's Oct–Nov Sungrow reports). A median
+# over every night would plan a hot night as a mild one — the unsafe way.
+# So tonight is compared with nights of similar temperature.
+NIGHT_TEMP_TOL = (1.5, 2.5)      # °C: try close first, widen once
+MIN_SIMILAR_NIGHTS = 4
+
+
+def night_temps(fc: dict | None) -> dict:
+    """{evening date: mean temperature 18:00–06:00} from the forecast store
+    (which carries the last 60 days as well as the next three)."""
+    if not fc:
+        return {}
+    acc = {}
+    for k, v in fc.get("hours", {}).items():
+        if v.get("temp") is None:
+            continue
+        try:
+            t = datetime.strptime(k, "%Y-%m-%dT%H:%M")
+        except ValueError:
+            continue
+        if t.hour >= 19 or t.hour <= 6:              # hour-ending 19:00 … 06:00
+            acc.setdefault(_night_of(t), []).append(float(v["temp"]))
+    return {d: sum(v) / len(v) for d, v in acc.items() if len(v) >= 10}
+
+
+def similar_nights(fc: dict | None, tonight: str, have: set) -> tuple[set, float | None, float]:
+    """(evening dates like tonight among those with history, tonight's
+    temperature, the tolerance used). Empty set when there aren't enough."""
+    temps = night_temps(fc)
+    t0 = temps.get(tonight)
+    if t0 is None:
+        return set(), None, 0.0
+    for tol in NIGHT_TEMP_TOL:
+        hit = {d for d, t in temps.items() if d != tonight and d in have and abs(t - t0) <= tol}
+        if len(hit) >= MIN_SIMILAR_NIGHTS:
+            return hit, t0, tol
+    return set(), t0, 0.0
 
 
 def solar_takes_over(now: datetime, sunrise: str | None = None,
@@ -250,8 +327,8 @@ def refresh_solar_forecast(home: dict, now: datetime | None = None, get=None) ->
     now = now or datetime.now(db.UTC)
     r = (get or requests.get)(FC_URL, timeout=20, params={
         "latitude": home["lat"], "longitude": home["lon"],
-        "hourly": "shortwave_radiation,cloud_cover",
-        "past_days": 14, "forecast_days": 3, "timezone": "Australia/Brisbane"})
+        "hourly": "shortwave_radiation,cloud_cover,temperature_2m",
+        "past_days": 60, "forecast_days": 3, "timezone": "Australia/Brisbane"})
     r.raise_for_status()
     h = (r.json() or {}).get("hourly") or {}
     hours = {}
@@ -259,10 +336,11 @@ def refresh_solar_forecast(home: dict, now: datetime | None = None, get=None) ->
         try:
             rad = (h.get("shortwave_radiation") or [])[i]
             cloud = (h.get("cloud_cover") or [])[i]
+            temp = (h.get("temperature_2m") or [None] * (i + 1))[i]
         except IndexError:
             continue
         if rad is not None:
-            hours[t] = {"rad": float(rad), "cloud": cloud}
+            hours[t] = {"rad": float(rad), "cloud": cloud, "temp": temp}
     out = {"at": db.to_utc_iso(now.astimezone(db.UTC)), "hours": hours}
     db.set_json_setting(SOLAR_FC_KEY, out)
     return out
@@ -372,7 +450,10 @@ def dull_tomorrow(fc: dict | None, now: datetime, morning: datetime | None = Non
     for k, v in fc.get("hours", {}).items():
         sums[k[:10]] = sums.get(k[:10], 0.0) + v["rad"]
     day = (morning or _morning(now)).strftime("%Y-%m-%d")
-    past = [v for d, v in sums.items() if d < now.strftime("%Y-%m-%d")]
+    # "usual" = the last fortnight (the store reaches back 60 days, which
+    # would mix in another season's sun)
+    since = (now - timedelta(days=14)).strftime("%Y-%m-%d")
+    past = [v for d, v in sums.items() if since <= d < now.strftime("%Y-%m-%d")]
     if day not in sums or len(past) < 5:
         return None
     usual = median(past)
@@ -502,11 +583,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     the usual load, or the free window opening (the Sungrow doesn't
     discharge in it — grid power is free then)."""
     now = now or datetime.now(db.LOCAL_TZ)
-    base = baseline(now, config=config)
     days, live_days = _days(now)
-    seen = detect(config, base, now)
-    if amps_now is None and seen:
-        amps_now = seen["amps"]
     fw = str(config.get("free_window") or "11:00-14:00")
     free_now, free_end = _in_window(now, fw)
     try:
@@ -527,6 +604,18 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     solar_now = covered_now
     if now.hour < 12 and (covered_now or free_now or now >= morning.replace(hour=fh, minute=fm)):
         morning = morning + timedelta(days=1)
+
+    # "Usual" for the night being planned comes from nights of similar
+    # temperature, so a hot night counts the aircons.
+    tonight = (morning - timedelta(days=1)).strftime("%Y-%m-%d")
+    have = {_night_of(_local(r["ts"])) for r in _rows(now - timedelta(weeks=8))}
+    sim, night_t, tol = similar_nights(fc, tonight, have)
+    base = baseline(now, config=config, nights=sim or None)
+    seen = detect(config, base, now)
+    if seen and not first_car_date(config):
+        db.set_json_setting(FIRST_CAR_KEY, {"date": now.strftime("%Y-%m-%d")})
+    if amps_now is None and seen:
+        amps_now = seen["amps"]
     fc_until = forecast_takeover(base, fc, k, now, morning)
     if fc_until is not None and fc_until <= now + timedelta(minutes=5):
         fc_until = None          # the forecast says it's covered, the meters say it isn't
@@ -544,7 +633,9 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
            "roof_w_per_wm2": round(k, 1) if k else None,
            "days_learned": days, "live_days": live_days, "options": [], "advice": None,
            "free_window": fw, "free_now": free_now, "free_until": _hhmm(free_end) if free_end else None,
-           "solar_now": solar_now}
+           "solar_now": solar_now,
+           "night_temp": round(night_t, 1) if night_t is not None else None,
+           "similar_nights": len(sim), "similar_tol": tol}
     # Afternoon: the roof is still filling the battery, so tonight's figures
     # are a floor, not the answer.
     out["solar_charging"] = bool(pv_w is not None and load_w is not None and pv_w > load_w + 200

@@ -5,7 +5,7 @@
 # together whenever you ship a change (see the repo's `ship` skill).
 name: "Family Panel"
 description: "Self-hosted family wall calendar: shared calendar, chores, lists, meal planner and Home Assistant tiles."
-version: "0.51.3"
+version: "0.52.0"
 slug: "family_panel"
 url: "https://github.com/rm8705-claude/family_panel"
 arch:
@@ -241,6 +241,10 @@ options:
   battery_reserve_pct: 10
   ev_amps: "6,8,10"
   free_window: "11:00-14:00"
+  # The day the car was first charged here (YYYY-MM-DD). History before it
+  # has no car in it, so nothing there is filtered out as "car". Empty = the
+  # first day the panel spots the car itself.
+  ev_first_charge: ""
   music_assistant_url: ""
   music_assistant_token: ""
   llm_provider: "anthropic"
@@ -336,6 +340,7 @@ schema:
   battery_reserve_pct: "int(0,50)?"
   ev_amps: "str?"
   free_window: "str?"
+  ev_first_charge: "str?"
   music_assistant_url: "str?"
   music_assistant_token: "password?"
   llm_provider: "list(anthropic|lmstudio)"
