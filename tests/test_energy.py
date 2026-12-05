@@ -684,3 +684,13 @@ def test_outlook_is_cached_for_live_calls(monkeypatch):
     assert energy._outlook_cached(8, lambda: calls.append(1) or {"x": 3}) == {"x": 3}   # car changed
     assert len(calls) == 2
     energy._OUTLOOK.update(at=float("-inf"), key=None, data=None)
+
+
+def test_a_battery_that_wont_last_says_when_it_runs_low():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=1.2)
+    p = energy.plan(CFG, 30, now)                 # ~6 kWh usable, the night needs ~11
+    assert p["spare_kwh"] < 0 and p["house_runs_out"]
+    assert "21:00" < p["house_runs_out"] or p["house_runs_out"] < "06:30"
+    full = energy.plan(CFG, 100, now)
+    assert "house_runs_out" not in full

@@ -956,6 +956,11 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     spare = avail - need
     out.update(available_kwh=round(avail, 1), house_kwh=round(need, 1), spare_kwh=round(spare, 1),
                capacity_kwh=cap, reserve_pct=res)
+    # Short of the hand-over even with no car: when the battery reaches its
+    # reserve at the usual load — the time that actually moves as it drains.
+    if spare < 0 and not free_now and not solar_now:
+        ro = _runs_out(base, fc, k, avail, 0, config, now, until)
+        out["house_runs_out"] = _hhmm(ro) if ro else None
     hours_to_go = max(0.0, (until - now).total_seconds() / 3600)
     for a in _cfg_amps(config):
         draw = ev_kw(a, config) / INVERTER_EFF           # battery kWh per hour of charging

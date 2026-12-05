@@ -4661,7 +4661,7 @@
       (spare != null ? '<div class="evx-stat"><span class="evx-big mono">' + spare.toFixed(1) + '</span>' +
         '<span class="evx-k">kWh spare tonight</span></div>' : '') +
       (e.until ? '<div class="evx-stat"><span class="evx-big mono">' + esc(fmtTime(e.until)) + '</span>' +
-        '<span class="evx-k">lasts until · ' + esc(e.until_reason === 'free power' ? 'free power' : 'solar') + '</span></div>' : '') +
+        '<span class="evx-k">' + esc(e.until_reason === 'free power' ? 'free power from' : 'sun takes over') + '</span></div>' : '') +
       '</div>';
     var o = evOutlook(e);
     if (o) {
@@ -4704,8 +4704,15 @@
     } else if (e && e.available_kwh != null) {
       if (e.free_now) line = 'Free power until ' + fmtTime(e.free_until);
       else if (e.solar_now) line = 'Running on solar';
-      else if (e.spare_kwh != null && e.spare_kwh <= 0.3) line = 'Covers the house until ' + fmtTime(e.until) + ' · nothing spare';
-      else line = 'Covers the house until ' + fmtTime(e.until) + ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare';
+      else {
+        /* e.until is when the sun (or free power) takes over — it moves with
+           the forecast, not with the battery. The battery's own figure is
+           what's spare, or when it runs low if it won't make it. */
+        var to = (e.until_reason === 'free power' ? 'free power at ' : 'the sun at ') + fmtTime(e.until);
+        if (e.house_runs_out) line = 'Runs low about ' + fmtTime(e.house_runs_out) + ' — short of ' + to;
+        else if (e.spare_kwh != null && e.spare_kwh <= 0.3) line = 'Just lasts until ' + to + ' · nothing spare';
+        else line = 'Lasts until ' + to + ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare';
+      }
     }
     var grid = f.exporting ? 'out ' + kw(f.grid) : (f.importing ? 'in ' + kw(-f.grid) : '0');
     return { f: f, line: line, line2: line2, grid: grid };
