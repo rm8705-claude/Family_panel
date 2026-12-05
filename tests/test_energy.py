@@ -16,9 +16,11 @@ def fresh():
         conn.execute("DELETE FROM energy_samples")
     db.set_json_setting(energy.SOLAR_FC_KEY, None)
     db.set_json_setting(energy.FIRST_CAR_KEY, None)
+    db.set_json_setting(energy.NIGHT_LOG_KEY, None)
     yield
     db.set_json_setting(energy.SOLAR_FC_KEY, None)
     db.set_json_setting(energy.FIRST_CAR_KEY, None)
+    db.set_json_setting(energy.NIGHT_LOG_KEY, None)
     with conn:
         conn.execute("DELETE FROM energy_samples")
 
@@ -521,3 +523,50 @@ def test_the_level_match_alone_doesnt_set_the_first_charge_date():
         energy.record({"load_w": 600 + 1920, "pv_w": 0, "battery_w": 0, "soc": 80}, now - timedelta(minutes=m))
     p = energy.plan(CFG, 80, now)
     assert p["detected"] and energy.first_car_date(CFG) is None
+
+
+
+# ---- the morning check
+
+def test_8pm_prediction_then_the_morning_check_with_the_car_apart():
+    eve = datetime(2026, 12, 4, 20, 5, tzinfo=db.LOCAL_TZ)
+    seed(eve, night_kw=0.6)                                     # usual night: 0.6 kW, solar from 6:30
+    attrs = {"battery_pct": 90, "pv_w": 0, "load_w": 600, "battery_w": -630}
+    e = energy.snapshot_tonight(CFG, attrs, eve)
+    assert e and e["until_local"] == "06:30" and 6.0 <= e["predicted_kwh"] <= 7.0
+    assert energy.snapshot_tonight(CFG, attrs, eve + timedelta(minutes=5)) is None     # once a night
+    assert energy.snapshot_tonight(CFG, attrs, eve.replace(hour=21)) is None          # only around 8 pm
+    # the night as it happened: house 0.7 kW, the car at 8 A from 21:00 to 23:00
+    t = eve.replace(minute=0)
+    while t < eve.replace(hour=6, minute=30) + timedelta(days=1):
+        car = 1920 if eve.replace(hour=21, minute=0) <= t < eve.replace(hour=23, minute=0) else 0
+        energy.record({"load_w": 700 + car, "pv_w": 0, "battery_w": -(700 + car) / 0.95, "soc": 60}, t)
+        t += timedelta(minutes=5)
+    morning = datetime(2026, 12, 5, 7, 0, tzinfo=db.LOCAL_TZ)
+    chk = energy.night_check(CFG, morning)
+    ln = chk["last_night"]
+    assert ln["night"] == "2026-12-04" and ln["enough_data"]
+    assert abs(ln["car_kwh"] - 3.84) < 0.2                       # 2 h at 1.92 kW, kept apart
+    assert abs(ln["house_kwh"] - 7.7) < 0.4                      # ~10.4 h at 0.7 kW / 0.95
+    assert ln["diff_pct"] > 0 and ln["battery_kwh"] > ln["house_kwh"]
+    assert chk["check_nights"] == 1
+
+
+def test_morning_check_waits_for_the_hand_over_and_needs_readings():
+    eve = datetime(2026, 12, 4, 20, 0, tzinfo=db.LOCAL_TZ)
+    seed(eve)
+    energy.snapshot_tonight(CFG, {"battery_pct": 90, "pv_w": 0, "load_w": 600}, eve)
+    assert energy.night_check(CFG, eve.replace(hour=23))["last_night"] is None      # not over yet
+    chk = energy.night_check(CFG, datetime(2026, 12, 5, 9, 0, tzinfo=db.LOCAL_TZ))
+    assert chk["last_night"]["enough_data"] is False and chk["last_night"]["diff_pct"] is None
+
+
+def test_check_average_over_several_nights():
+    log = []
+    for d, pred, act in (("2026-11-30", 12.0, 13.2), ("2026-12-01", 12.0, 11.4), ("2026-12-02", 12.0, 12.6)):
+        log.append({"night": d, "from": "x", "until": d + "T19:00:00Z", "until_local": "06:30",
+                    "predicted_kwh": pred, "actual": {"house_kwh": act, "car_kwh": 0, "battery_kwh": act,
+                                                     "cover": 1.0}})
+    db.set_json_setting(energy.NIGHT_LOG_KEY, log)
+    chk = energy.night_check(CFG, datetime(2026, 12, 5, 9, 0, tzinfo=db.LOCAL_TZ))
+    assert chk["check_nights"] == 3 and chk["check_avg_pct"] == 7 and chk["check_bias_pct"] == 3

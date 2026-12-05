@@ -611,7 +611,7 @@ def _runs_out(base, fc, k, avail, amps, config, start, until) -> datetime | None
 
 def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: str | None = None,
          amps_now: int | None = None, pv_w: float | None = None, load_w: float | None = None,
-         battery_w: float | None = None, sunrises: dict | None = None) -> dict:
+         battery_w: float | None = None, sunrises: dict | None = None, _check: bool = True) -> dict:
     """Is the car on, and how should tonight go? The battery has to carry
     the house (and the car) until the EARLIER of: the forecast sun covering
     the usual load, or the free window opening (the Sungrow doesn't
@@ -685,6 +685,8 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     out["surplus"] = surplus_now(config, now) if not seen else None
     if fc_until and until_reason == "solar" and abs((fc_until - usual_until).total_seconds()) >= 30 * 60:
         out["until_dir"] = "later" if fc_until > usual_until else "earlier"
+    if _check:
+        out.update(night_check(config, now))
     if soc is None:
         out["advice"] = "No battery level from the Sungrow yet."
         return out
@@ -763,6 +765,108 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
                 out["runs_out"] = _hhmm(ro)
     return out
 
+
+
+# ------------------------------------------------- the morning check
+# At 8 pm the panel writes down what it expects the house to take from the
+# battery until the morning hand-over; once that time has passed it
+# measures what actually happened over the same stretch from its own
+# readings — the car kept separate — and the planner shows both. It's how
+# much to trust the advice, in numbers.
+NIGHT_LOG_KEY = "energy:night_log"
+SNAPSHOT_AT = (20, 0)            # 8 pm
+NIGHT_LOG_KEEP = 30
+CHECK_MIN_COVER = 0.8            # need readings for 80 % of the stretch to judge it
+
+
+def snapshot_tonight(config: dict, attrs: dict, now: datetime | None = None,
+                     sunrises: dict | None = None) -> dict | None:
+    """Once an evening, at or just after 8 pm: log tonight's prediction."""
+    now = now or datetime.now(db.LOCAL_TZ)
+    h, m = SNAPSHOT_AT
+    if not (now.hour == h and m <= now.minute < m + 30):
+        return None
+    log_ = db.get_json_setting(NIGHT_LOG_KEY) or []
+    night = now.strftime("%Y-%m-%d")
+    if any(e.get("night") == night for e in log_):
+        return None
+    p = plan(config, attrs.get("battery_pct"), now, sunrises=sunrises,
+             pv_w=attrs.get("pv_w"), load_w=attrs.get("load_w"), battery_w=attrs.get("battery_w"),
+             _check=False)
+    if p.get("house_kwh") is None:
+        return None
+    uh, um = (int(x) for x in p["until"].split(":"))
+    until = now.replace(hour=uh, minute=um, second=0, microsecond=0)
+    if until <= now:
+        until += timedelta(days=1)
+    entry = {"night": night, "from": db.to_utc_iso(now.astimezone(db.UTC)),
+             "until": db.to_utc_iso(until.astimezone(db.UTC)), "until_local": p["until"],
+             "predicted_kwh": p["house_kwh"], "night_temp": p.get("night_temp"),
+             "basis": p.get("night_basis")}
+    log_ = (log_ + [entry])[-NIGHT_LOG_KEEP:]
+    db.set_json_setting(NIGHT_LOG_KEY, log_)
+    return entry
+
+
+def measure_night(entry: dict, config: dict | None = None) -> dict:
+    """What the house (and, separately, the car) took over a logged stretch."""
+    start, end = db.parse_utc(entry["from"]), db.parse_utc(entry["until"])
+    rows = [r for r in _rows(start - timedelta(hours=1)) if r["ts"] < entry["until"]]
+    car_kw = {}
+    for st in find_stretches(rows, config):
+        for ts in st["ts"]:
+            car_kw[ts] = ev_kw(st["amps"], config)
+    house = car = batt = 0.0
+    n = 0
+    for r in rows:
+        if r["ts"] < entry["from"] or r["load_w"] is None:
+            continue
+        n += 1
+        c = car_kw.get(r["ts"], 0.0)
+        pv = (r["pv_w"] or 0.0) / 1000
+        house += max(0.0, r["load_w"] / 1000 - c - pv) / INVERTER_EFF * 5 / 60
+        car += c * 5 / 60
+        if r["battery_w"] is not None and r["battery_w"] < 0:
+            batt += -r["battery_w"] / 1000 * 5 / 60
+    expected = (end - start).total_seconds() / 300
+    return {"house_kwh": round(house, 1), "car_kwh": round(car, 1), "battery_kwh": round(batt, 1),
+            "cover": round(n / expected, 2) if expected else 0.0}
+
+
+def night_check(config: dict, now: datetime) -> dict:
+    """{last_night, check_avg_pct} for the planner — the most recent logged
+    night whose hand-over has passed, and the average miss over up to 7."""
+    log_ = db.get_json_setting(NIGHT_LOG_KEY) or []
+    now_utc = db.to_utc_iso(now.astimezone(db.UTC))
+    done, changed = [], False
+    for e in log_:
+        if e["until"] > now_utc:
+            continue
+        if "actual" not in e:                # measured once, then kept
+            e["actual"] = measure_night(e, config)
+            changed = True
+        done.append(e)
+    if changed:
+        db.set_json_setting(NIGHT_LOG_KEY, log_)
+    good = [e for e in done if e["actual"]["cover"] >= CHECK_MIN_COVER and e["predicted_kwh"] > 0]
+    out = {"last_night": None, "check_avg_pct": None, "check_nights": 0}
+    if done:
+        e = done[-1]
+        a = e["actual"]
+        out["last_night"] = {
+            "night": e["night"], "until": e["until_local"], "predicted_kwh": e["predicted_kwh"],
+            "house_kwh": a["house_kwh"], "car_kwh": a["car_kwh"], "battery_kwh": a["battery_kwh"],
+            "night_temp": e.get("night_temp"), "enough_data": a["cover"] >= CHECK_MIN_COVER,
+            "diff_pct": round((a["house_kwh"] - e["predicted_kwh"]) / e["predicted_kwh"] * 100)
+            if e["predicted_kwh"] > 0 and a["cover"] >= CHECK_MIN_COVER else None}
+    recent = good[-7:]
+    if recent:
+        out["check_avg_pct"] = round(sum(abs(x["actual"]["house_kwh"] - x["predicted_kwh"]) / x["predicted_kwh"]
+                                         for x in recent) / len(recent) * 100)
+        out["check_bias_pct"] = round(sum((x["actual"]["house_kwh"] - x["predicted_kwh"]) / x["predicted_kwh"]
+                                          for x in recent) / len(recent) * 100)
+        out["check_nights"] = len(recent)
+    return out
 
 
 # ------------------------------------------------- back-fill from Home Assistant

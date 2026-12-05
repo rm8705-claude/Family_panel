@@ -4557,6 +4557,30 @@
         : 'not enough nights like it yet, so planned cautiously from all nights.') + '</p>';
   }
 
+  /* The morning check: what was predicted at 8 pm for the house, against
+     what it actually took — the car shown on its own. */
+  function evCheckHtml(e) {
+    var n = e.last_night;
+    if (!n) return '<p class="muted2 ev-learn">The first “last night” check appears tomorrow morning ' +
+      '(predictions are written down at 8 pm).</p>';
+    var day = DOW_SHORT[dowOf(n.night)];
+    if (!n.enough_data) {
+      return '<p class="ev-check">Last night (' + esc(day) + '): not enough readings to check — ' +
+        'Home Assistant was probably offline for part of it.</p>';
+    }
+    var d = n.diff_pct;
+    var cls = d == null ? '' : (Math.abs(d) <= 10 ? ' is-good' : (d > 0 ? ' is-under' : ' is-over'));
+    return '<p class="ev-check' + cls + '"><b>Last night (' + esc(day) + '):</b> predicted ' + n.predicted_kwh +
+      ' kWh for the house · actually ' + n.house_kwh + ' kWh' +
+      (d != null ? ' (' + (d > 0 ? '+' : '') + d + '%)' : '') +
+      (n.car_kwh >= 0.5 ? ' · car ' + n.car_kwh + ' kWh' : '') +
+      ' · battery gave ' + n.battery_kwh + ' kWh, to ' + esc(fmtTime(n.until)) + '.' +
+      (e.check_nights >= 2 ? '<br><span class="muted2">Last ' + e.check_nights + ' nights: off by ' +
+        e.check_avg_pct + '% on average' + (Math.abs(e.check_bias_pct) >= 8
+          ? ' — usually ' + (e.check_bias_pct > 0 ? 'under' : 'over') + '-predicting' : '') + '.</span>' : '') +
+      '</p>';
+  }
+
   function evPlanHtml() {
     var e = evNow();
     if (!e) return '';
@@ -4579,7 +4603,8 @@
           ' kW</b> with the battery full — a good time to plug in at <b>' + e.surplus.amps + ' A</b>.</p>' : '') +
         '<p class="ev-adv">' + esc(e.advice || '') + '</p>' +
         (e.switch ? '<p class="ev-switch">' + esc(e.switch) + '</p>' : '') +
-        '<p class="muted2 ev-learn">Tonight’s figures show here from the afternoon.</p></div>';
+        '<p class="muted2 ev-learn">Tonight’s figures show here from the afternoon.</p>' +
+        evCheckHtml(e) + '</div>';
     }
     return '<div class="ev-plan"><div class="pf-title">' + title + '</div>' +
       (e.detected ? '<p class="ev-seen">The car looks to be charging at about <b>' + e.amps_now + ' A</b>' +
@@ -4591,6 +4616,7 @@
       e.reserve_pct + '% reserve · the house needs ~' + e.house_kwh + ' kWh until <b>' +
       esc(fmtTime(e.until)) + '</b>' + evUntilNote(e) + ' · <b>' + Math.max(0, e.spare_kwh) + ' kWh</b> to spare.</p>' +
       evNightHtml(e) +
+      evCheckHtml(e) +
       (e.warning ? '<p class="ev-warn">' + esc(e.warning) + '</p>' : '') +
       (e.caution ? '<p class="ev-caution">' + esc(e.caution) + '</p>' : '') +
       (e.surplus ? '<p class="ev-surplus">Solar to spare right now: <b>' + e.surplus.spare_kw.toFixed(1) +
@@ -10293,6 +10319,9 @@
         until_dir: 'later', forecast: true, days_learned: 56, live_days: 3, suggest: 6, runs_out: '04:40',
         free_window: '11:00-14:00', free_now: false, free_until: null, solar_now: false, solar_charging: false,
         same_energy_kwh: 6.1, surplus: null, night_temp: 23.4, similar_nights: 9, similar_tol: 1.5,
+        last_night: { night: '2026-12-04', until: '06:20', predicted_kwh: 12.6, house_kwh: 13.1, car_kwh: 6.2,
+          battery_kwh: 20.1, night_temp: 22.1, enough_data: true, diff_pct: 4 },
+        check_avg_pct: 6, check_bias_pct: 3, check_nights: 5,
         caution: 'Tomorrow looks dull (about 40% of the usual sun), so the battery may not refill — what the car takes now could come from the grid later. The free 11:00–14:00 window is the safer way to charge.',
         caution_short: 'Tomorrow looks dull — the free 11:00–14:00 window is safer.',
         switch: 'Switch to 6 A: unplug at the car, press the charger\'s button to 6 A, plug back in.',

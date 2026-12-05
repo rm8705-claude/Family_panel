@@ -261,6 +261,14 @@ def sample_energy(config: dict) -> None:
             return
         energy.record({"load_w": a.get("load_w"), "pv_w": a.get("pv_w"),
                        "battery_w": a.get("battery_w"), "soc": a.get("battery_pct")})
+        # 8 pm: write down tonight's prediction, for the morning check
+        try:
+            import weather
+            daily = (weather.latest() or {}).get("daily") or []
+            sunrises = {d.get("date"): d.get("sunrise") for d in daily if d.get("date") and d.get("sunrise")}
+            energy.snapshot_tonight(config, a, sunrises=sunrises)
+        except Exception as e:
+            log.warning("night prediction snapshot failed: %s", e)
     except Exception as e:
         log.warning("energy sample failed: %s", e)
 
