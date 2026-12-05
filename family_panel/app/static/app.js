@@ -2612,15 +2612,10 @@
       '<div class="t-sub">Screensaver</div></div>';
   }
 
-  /* The tile: the black screen now — or, inside the sleep hours, the
-     sleep screen (the same as the wall would have gone to by itself). */
+  /* The tile: the screensaver now (dimmed in the sleep hours, like the
+     wall would have gone to by itself). */
   function saverNow() {
     closeSheet();
-    if (inSleepWindow()) {
-      state.wakeUntil = 0;
-      updateSleep();
-      return;
-    }
     svStart();
   }
 
@@ -7870,7 +7865,7 @@
   }
 
   function inSleepWindow() {
-    if (FORCE_SLEEP) return true;
+    if (FORCE_SLEEP || Q.get('night') === '1') return true;
     var sc = (D.status && D.status.config && D.status.config.screen) || {};
     if (!sc.sleep || !sc.wake) return false;
     var s = parseHM(sc.sleep), w = parseHM(sc.wake), n = nowMins();
@@ -7879,7 +7874,10 @@
 
   function updateSleep() {
     var el = byId('sleep');
-    var should = inSleepWindow() && Date.now() > state.wakeUntil;
+    /* The separate night screen is retired (Dec 2026): in the sleep hours
+       the screensaver itself runs, dimmed (svPaintClock). The overlay is
+       kept only for the ?sleep=1 demo. */
+    var should = FORCE_SLEEP && Date.now() > state.wakeUntil;
     if (should) {
       var parts = clockNow().split(' ');
       byId('sleepClock').innerHTML = esc(parts[0]) + '<i>' + esc(parts[1]) + '</i>';
@@ -8634,6 +8632,8 @@
 
   function svPaintClock() {
     applyDrift(byId('saver'));
+    /* the sleep hours: the same screensaver, dimmed */
+    byId('saver').classList.toggle('is-night', inSleepWindow());
     var parts = clockNow().split(' ');
     byId('svClock').innerHTML = esc(parts[0]) + '<i>' + esc(parts[1]) + '</i>';
     byId('svDate').textContent = fmtLongDate(state.today);
@@ -8764,10 +8764,10 @@
       return;
     }
     if (closeIdleSheet()) {
-      if (!inSleepWindow()) svStart();
+      svStart();
       return;
     }
-    if (svBusy() || inSleepWindow()) return;
+    if (svBusy()) return;
     if (Date.now() - SV.lastInput < svCfg().idleMs) return;
     svStart();
   }
@@ -8805,8 +8805,7 @@
       'inSleepWindow():        ' + inSleepWindow() + '  (sleep=' +
       ((D.status && D.status.config && D.status.config.screen || {}).sleep) + ' wake=' +
       ((D.status && D.status.config && D.status.config.screen || {}).wake) + ')\n' +
-      'would start now:        ' + (!sheetOpen && !sleepUp &&
-        !inSleepWindow() && sinceInput >= idleMs);
+      'would start now:        ' + (!sheetOpen && !sleepUp && sinceInput >= idleMs);
   }
 
   window.__saver = {

@@ -6136,3 +6136,8 @@ html[data-theme="night"] select.inp {
 .tile.is-saver { cursor: pointer; display: flex; flex-direction: column; }
 .tile.is-saver .sv-tile-ic { flex: 1 1 auto; display: grid; place-items: center; color: var(--ink-2); }
 .tile.is-saver .sv-tile-ic svg { width: 2.25rem; height: 2.25rem; }
+
+/* the sleep hours (screen.sleep -> screen.wake): the same screensaver,
+   dimmed — every element on it at 55 %, over the black */
+.saver > * { transition: opacity 1.5s ease, translate 2s ease; }   /* keeps the burn-in drift's glide */
+.saver.is-night > *:not(.sv-scrim) { opacity: 0.55; }
