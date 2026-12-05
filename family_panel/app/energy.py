@@ -765,7 +765,8 @@ def _tonight(config: dict, base: dict, fc, k, soc: float, at: datetime, until: d
 
 def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
             fc: dict | None, k_am: float | None, seen: dict | None, free_now: bool,
-            sunrise: str | None = None, sunrises: dict | None = None) -> dict | None:
+            sunrise: str | None = None, sunrises: dict | None = None,
+            rain_near: bool = False) -> dict | None:
     """The rest of today and what it means for tonight (see above). None
     outside 6 am–6 pm, without a forecast, or once evening has come."""
     if soc is None or not fc or not (OUTLOOK_HOURS[0] <= now.hour < OUTLOOK_HOURS[1]):
@@ -843,7 +844,17 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
     if seen:
         # the car on until sunset: still fine for tonight? if not, unplug when?
         withcar = _run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw, car_until=day["at"])
-        car = {"amps": seen["amps"], **pack(withcar), "ok": ok(withcar), "stop_by": None}
+        car = {"amps": seen["amps"], **pack(withcar), "ok": ok(withcar), "stop_by": None,
+               "rain_near": bool(rain_near)}
+        # when the sun stops covering the house and the car (cloud, or just
+        # the afternoon): from then the car is drawing on the battery
+        t = now
+        while t < day["at"]:
+            if pv_at(t) / 1000 < _kw_at(base_day, t) + car_kw:
+                car["sun_short_at"] = _hhmm(t)
+                car["sun_short_now"] = t <= now + timedelta(minutes=5)
+                break
+            t += timedelta(minutes=5)
         if not car["ok"]:
             t = day["at"] - timedelta(minutes=15)
             while t > now:
@@ -863,9 +874,142 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
     return out
 
 
+# ------------------------------------------------------- the car, as told
+# The load can't tell a car from an aircon for certain, so the household can
+# say: plugged in (and at which current), or not — and roughly how full the
+# car is (a 10 % slider). What they say beats what the load suggests. From
+# the charge level the panel works out what filling it takes, how long at
+# each current, how much tonight's battery can give, and what the rest
+# would cost from the grid if cloud stops the battery refilling.
+#
+# One small write per press. The level moves on by itself while plugged
+# in (current x time x charging losses), and "plugged in" clears itself
+# once the car would be full or after MANUAL_MAX_H — not on a drop in
+# load, because an aircon switching off looks just the same.
+CAR_KEY = "energy:car"
+CHG_EFF = 0.88                   # wall -> car battery at 6-10 A on a portable charger
+MANUAL_MAX_H = 20
+LEVEL_OVERRIDE_H = 12            # "not plugged in" outranks the load's guess this long
+
+
+def _car_usable(config: dict) -> float:
+    try:
+        return max(10.0, float(config.get("car_battery_kwh") or 65))
+    except (TypeError, ValueError):
+        return 65.0
+
+
+def _rate_c(config: dict) -> float:
+    try:
+        return max(0.0, float(config.get("import_c_per_kwh") or 45))
+    except (TypeError, ValueError):
+        return 45.0
+
+
+def car_state() -> dict:
+    return db.get_json_setting(CAR_KEY) or {}
+
+
+def _ts(iso: str | None) -> datetime | None:
+    if not iso:
+        return None
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(db.LOCAL_TZ)
+    except ValueError:
+        return None
+
+
+def car_soc_now(config: dict, st: dict, now: datetime) -> float | None:
+    """The car's level: what was last said, moved on by the charging since."""
+    if st.get("soc") is None:
+        return None
+    soc = float(st["soc"])
+    if st.get("plugged") and st.get("amps"):
+        start = max(t for t in (_ts(st.get("soc_at")), _ts(st.get("since"))) if t) \
+            if (st.get("soc_at") or st.get("since")) else now
+        hrs = max(0.0, (now - start).total_seconds() / 3600)
+        soc += hrs * ev_kw(int(st["amps"]), config) * CHG_EFF / _car_usable(config) * 100
+    return min(100.0, soc)
+
+
+def set_car(config: dict, plugged: bool | None = None, amps: int | None = None,
+            soc: int | None = None, now: datetime | None = None) -> dict:
+    now = now or datetime.now(db.LOCAL_TZ)
+    st = car_state()
+    stamp = db.to_utc_iso(now.astimezone(db.UTC))
+    # bank the charging so far before anything changes
+    est = car_soc_now(config, st, now)
+    if est is not None:
+        st["soc"], st["soc_at"] = round(est, 1), stamp
+    if plugged is True:
+        a = int(amps) if amps is not None else int(st.get("amps") or max(_cfg_amps(config)))
+        if a not in _cfg_amps(config):
+            raise ValueError(f"amps must be one of {_cfg_amps(config)}")
+        st.update(plugged=True, amps=a, since=stamp, off_at=None)
+    elif plugged is False:
+        st.update(plugged=False, since=None, off_at=stamp)
+    if soc is not None:
+        soc = int(soc)
+        if not 0 <= soc <= 100:
+            raise ValueError("soc must be 0-100")
+        st["soc"], st["soc_at"] = soc, stamp
+    db.set_json_setting(CAR_KEY, st)
+    return st
+
+
+def _car_said(config: dict, now: datetime) -> dict:
+    """The household's word, with the automatic clears applied."""
+    st = car_state()
+    if st.get("plugged"):
+        since = _ts(st.get("since"))
+        est = car_soc_now(config, st, now)
+        if (since and now - since > timedelta(hours=MANUAL_MAX_H)) or (est is not None and est >= 99.5):
+            st = set_car(config, plugged=False, now=now)
+    return st
+
+
+def car_info(config: dict, st: dict, now: datetime, battery_kwh: float) -> dict:
+    """Filling the car: how much, how long, from where, and what the grid
+    share would cost."""
+    soc = car_soc_now(config, st, now)
+    usable, rate = _car_usable(config), _rate_c(config)
+    out = {"plugged": bool(st.get("plugged")), "amps": st.get("amps") if st.get("plugged") else None,
+           "soc": round(soc) if soc is not None else None, "soc_said": st.get("soc"),
+           "soc_at": st.get("soc_at"), "usable_kwh": usable, "rate_c": rate,
+           "pct_per_kwh": round(CHG_EFF / usable * 100, 2)}
+    if soc is None:
+        return out
+    amps = _cfg_amps(config)
+    to_full = max(0.0, (100 - soc) / 100 * usable / CHG_EFF)          # from the wall
+    bat = max(0.0, min(battery_kwh or 0.0, to_full))
+    fw = str(config.get("free_window") or "11:00-14:00")
+    try:
+        a_, b_ = fw.split("-")
+        free_h = ((int(b_.split(":")[0]) * 60 + int(b_.split(":")[1])) -
+                  (int(a_.split(":")[0]) * 60 + int(a_.split(":")[1]))) / 60
+    except (ValueError, IndexError):
+        free_h = 3.0
+    free_day = max(0.0, free_h) * ev_kw(max(amps), config)
+    rest = max(0.0, to_full - bat)
+    out.update(to_full_kwh=round(to_full, 1),
+               hours_full={str(a): round(to_full / ev_kw(a, config), 1) for a in amps},
+               battery_kwh=round(bat, 1),
+               battery_pct=round(bat * CHG_EFF / usable * 100),
+               free_day_kwh=round(free_day, 1),
+               free_days=round(rest / free_day, 1) if free_day else None,
+               import_kwh=round(rest, 1), import_cost=round(rest * rate / 100, 2),
+               full_cost=round(to_full * rate / 100, 2))
+    return out
+
+
+OUTLOOK_CAR_EVERY_S = 5 * 60     # with the car on, cloud matters sooner
+
+
 def _outlook_cached(key, make):
-    """At most one outlook every 15 minutes (or when the car changes)."""
-    if _OUTLOOK["key"] == key and time.monotonic() - _OUTLOOK["at"] < OUTLOOK_EVERY_S:
+    """At most one outlook every 15 minutes — every 5 with the car on — or
+    straight away when the car changes."""
+    ttl = OUTLOOK_CAR_EVERY_S if key not in (None, (None, False)) else OUTLOOK_EVERY_S
+    if _OUTLOOK["key"] == key and time.monotonic() - _OUTLOOK["at"] < ttl:
         return _OUTLOOK["data"]
     data = make()
     _OUTLOOK.update(at=time.monotonic(), key=key, data=data)
@@ -874,7 +1018,8 @@ def _outlook_cached(key, make):
 
 def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: str | None = None,
          amps_now: int | None = None, pv_w: float | None = None, load_w: float | None = None,
-         battery_w: float | None = None, sunrises: dict | None = None, _check: bool = True) -> dict:
+         battery_w: float | None = None, sunrises: dict | None = None, _check: bool = True,
+         rain_near: bool = False) -> dict:
     """Is the car on, and how should tonight go? The battery has to carry
     the house (and the car) until the EARLIER of: the forecast sun covering
     the usual load, or the free window opening (the Sungrow doesn't
@@ -910,9 +1055,18 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     sim, night_t, tol = similar_nights(fc, tonight, night_coverage(rows))
     base = baseline(now, config=config, nights=sim or None, rows=rows)
     seen = detect(config, base, now)
+    # the household's word beats the load's guess
+    said = _car_said(config, now)
+    if said.get("plugged") and said.get("amps"):
+        seen = {"amps": int(said["amps"]), "excess_kw": round(ev_kw(int(said["amps"]), config), 2),
+                "how": "manual"}
+    elif seen and seen.get("how") == "level" and said.get("off_at"):
+        off = _ts(said["off_at"])
+        if off and now - off < timedelta(hours=LEVEL_OVERRIDE_H):
+            seen = None                  # told it's not plugged in; a fresh switch-on jump still counts
     # Only the charger's own switch-on jump sets the first-charge date — the
     # level match could be an aircon, and setting the date starts filtering.
-    if seen and seen.get("how") == "start" and not first_car_date(config):
+    if seen and seen.get("how") in ("start", "manual") and not first_car_date(config):
         db.set_json_setting(FIRST_CAR_KEY, {"date": now.strftime("%Y-%m-%d")})
     if amps_now is None and seen:
         amps_now = seen["amps"]
@@ -953,6 +1107,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         out.update(night_check(config, now))
     if soc is None:
         out["advice"] = "No battery level from the Sungrow yet."
+        out["car"] = car_info(config, said, now, 0.0)
         return out
 
     cap, res = _capacity(config), _reserve(config)
@@ -1033,13 +1188,19 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         out["caution_short"] = f"{t['day'].capitalize()} looks dull — the free {fw_txt} window is safer."
     def make():
         try:
-            return outlook(config, soc, now, base, rows, fc, k, seen, free_now, sunrise, sunrises)
+            return outlook(config, soc, now, base, rows, fc, k, seen, free_now, sunrise, sunrises,
+                           rain_near=rain_near)
         except Exception as e:           # noqa: BLE001 - the plan stands without it
             log.warning("energy outlook: %s", e)
             return None
-    ol = _outlook_cached((seen or {}).get("amps"), make) if live else make()
+    ol = _outlook_cached(((seen or {}).get("amps"), bool(rain_near)), make) if live else make()
     if ol:
         out["outlook"] = ol
+    out["detected_how"] = (seen or {}).get("how")
+    # filling the car: tonight's battery share is what's spare after the
+    # house — from the sunset outlook in the day, the plan's own at night
+    share = ol["tonight"]["spare_kwh"] if ol else spare
+    out["car"] = car_info(config, said, now, max(0.0, share))
     if amps_now and amps_now in opts:
         cur = opts[amps_now]
         out["now"] = cur

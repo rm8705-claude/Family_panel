@@ -17,7 +17,10 @@ def fresh():
     db.set_json_setting(energy.SOLAR_FC_KEY, None)
     db.set_json_setting(energy.FIRST_CAR_KEY, None)
     db.set_json_setting(energy.NIGHT_LOG_KEY, None)
+    db.set_json_setting(energy.CAR_KEY, None)
+    energy._OUTLOOK.update(at=float("-inf"), key=None, data=None)
     yield
+    db.set_json_setting(energy.CAR_KEY, None)
     db.set_json_setting(energy.SOLAR_FC_KEY, None)
     db.set_json_setting(energy.FIRST_CAR_KEY, None)
     db.set_json_setting(energy.NIGHT_LOG_KEY, None)
@@ -729,3 +732,98 @@ def test_similar_nights_are_planned_at_their_middle():
     sim, _, _ = energy.similar_nights(_temps_fc(now, temps), "2026-12-04", energy.night_coverage(rows))
     base = energy.baseline(now, config=CFG, nights=sim, rows=rows)
     assert energy.normal_kw(base, now.replace(hour=23)) == 0.8          # the middle, not 2.3
+
+
+# ------------------------------------------------------- the car, as told
+
+def test_saying_plugged_in_beats_the_load_and_sets_the_current():
+    now = datetime(2026, 12, 5, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now)                                            # a quiet house: nothing car-like
+    assert energy.plan(CFG, 80, now)["detected"] is False
+    energy.set_car(CFG, plugged=True, amps=8, now=now - timedelta(minutes=30))
+    p = energy.plan(CFG, 80, now)
+    assert p["detected"] and p["amps_now"] == 8 and p["detected_how"] == "manual"
+    assert p["car"]["plugged"] and p["car"]["amps"] == 8
+    energy.set_car(CFG, plugged=False, now=now)
+    assert energy.plan(CFG, 80, now)["detected"] is False
+
+
+def test_not_plugged_in_outranks_a_level_match_for_a_while():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now)
+    for m in (15, 10, 5):                                # steady 8 A worth above usual
+        energy.record({"load_w": 600 + 1920, "pv_w": 0, "battery_w": 0, "soc": 70}, now - timedelta(minutes=m))
+    assert energy.plan(CFG, 70, now)["detected"]
+    energy.set_car(CFG, plugged=False, now=now - timedelta(hours=1))
+    p = energy.plan(CFG, 70, now)
+    if p["detected"]:
+        assert p["detected_how"] == "start"              # only a fresh switch-on jump gets through
+
+
+def test_car_level_moves_on_while_charging_and_clears_when_full():
+    t0 = datetime(2026, 12, 5, 20, 0, tzinfo=db.LOCAL_TZ)
+    energy.set_car(CFG, soc=50, now=t0)
+    energy.set_car(CFG, plugged=True, amps=10, now=t0)
+    st = energy.car_state()
+    # 5 h at 2.4 kW, 88 % into a 65 kWh battery: +16.2 %
+    assert abs(energy.car_soc_now(CFG, st, t0 + timedelta(hours=5)) - 66.2) < 0.2
+    # switching current banks what's been added so far
+    energy.set_car(CFG, plugged=True, amps=6, now=t0 + timedelta(hours=5))
+    assert abs(energy.car_state()["soc"] - 66.2) < 0.2
+    # long enough at 6 A to fill it: "plugged in" clears itself
+    later = t0 + timedelta(hours=5 + 18)
+    st = energy._car_said(CFG, later)
+    assert st["plugged"] is False and st["soc"] >= 99.5
+
+
+def test_plugged_in_clears_itself_after_a_day():
+    t0 = datetime(2026, 12, 5, 20, 0, tzinfo=db.LOCAL_TZ)
+    energy.set_car(CFG, plugged=True, amps=8, now=t0)                    # level never said
+    assert energy._car_said(CFG, t0 + timedelta(hours=19))["plugged"] is True
+    assert energy._car_said(CFG, t0 + timedelta(hours=21))["plugged"] is False
+
+
+def test_filling_the_car_how_long_and_what_the_grid_share_costs():
+    now = datetime(2026, 12, 5, 21, 0, tzinfo=db.LOCAL_TZ)
+    cfg = {**CFG, "car_battery_kwh": 65, "import_c_per_kwh": 45}
+    info = energy.car_info(cfg, {"soc": 50}, now, battery_kwh=6.0)
+    assert info["to_full_kwh"] == 36.9                   # 32.5 kWh into the car / 0.88
+    assert info["hours_full"]["10"] == 15.4 and info["hours_full"]["6"] == 25.6
+    assert info["battery_kwh"] == 6.0 and info["import_kwh"] == 30.9
+    assert info["import_cost"] == 13.92                  # 30.93 kWh x 45c
+    assert info["full_cost"] == 16.62
+    assert info["free_day_kwh"] == 7.2 and info["free_days"] == 4.3
+
+
+def test_the_plan_carries_the_car_figures():
+    now = datetime(2026, 12, 4, 23, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=0.4)
+    energy.set_car(CFG, soc=40, now=now)
+    p = energy.plan(CFG, 100, now)
+    c = p["car"]
+    assert c["soc"] == 40 and c["to_full_kwh"] > 40
+    assert 0 < c["battery_kwh"] <= p["spare_kwh"] + 0.05
+
+
+def test_car_on_in_the_day_says_when_the_sun_stops_covering_it():
+    now = datetime(2026, 12, 5, 14, 0, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now)
+    rows = energy._rows(now - timedelta(weeks=8))
+    base = energy.baseline(now, config=CFG, rows=rows)
+    k = energy.roof_factor(fc, now)
+    o = energy.outlook(CFG, 80, now, base, rows, fc, k, {"amps": 10}, False, rain_near=True)
+    car = o["car"]
+    assert car["rain_near"] is True
+    # 0.6 kW house + 2.4 kW car = 3 kW: the sine roof (peak ~5.4 kW) falls
+    # under that mid-afternoon
+    assert "14:30" <= car["sun_short_at"] <= "16:30" and car["sun_short_now"] is False
+
+
+def test_car_endpoint(client):
+    r = client.post("/api/energy/car", json={"plugged": True, "amps": 8, "soc": 40})
+    assert r.status_code == 200 and r.get_json()["car"]["amps"] == 8
+    assert client.post("/api/energy/car", json={"amps": 9, "plugged": True}).status_code == 400
+    assert client.post("/api/energy/car", json={"soc": 140}).status_code == 400
+    assert client.post("/api/energy/car", json={"plugged": "yes"}).status_code == 400
+    r = client.post("/api/energy/car", json={"plugged": False})
+    assert r.get_json()["car"]["plugged"] is False

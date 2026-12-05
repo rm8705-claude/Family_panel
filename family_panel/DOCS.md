@@ -46,6 +46,7 @@ Everything else (`ha_tiles`, Magic Import, weather) can be added later.
 | `imap_host` / `imap_user` / `imap_app_password` | The dedicated inbox Magic Import polls for forwarded emails. Use a Gmail **App Password** (Google Account → Security → 2-Step Verification → App passwords) — not your normal Gmail password. |
 | `sync_minutes` | How often each background job runs, in minutes (`ha` accepts fractions, e.g. `0.25` = 15 seconds). Defaults are sensible; only change these if you know why. |
 | `photos.folder` / `photos.shared_album_url` / `photos.interval_s` | No longer used — the screensaver is a plain black screen (clock, battery and power, leave-by, the car, what's playing). Left in the options so existing installs don't fail validation. |
+| `car_battery_kwh` / `import_c_per_kwh` | The car sheet (Car button on the screensaver and in the solar menu): the car's usable battery in kWh (default 65, a bZ4X AWD) and grid power outside the free window in cents a kWh (default 45) — for how long filling the car takes and what the grid share would cost. |
 | `photos.idle_minutes` | How many touch-free minutes before the panel drops to the black screen (default 3). |
 
 ## Ports and data

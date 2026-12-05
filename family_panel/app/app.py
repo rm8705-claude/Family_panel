@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import db
 from config import BASE_DIR, load_config, env
 
-APP_VERSION = "0.58.0"
+APP_VERSION = "0.59.0"
 
 CONFIG = load_config()
 db.init_db(CONFIG)
@@ -1034,10 +1034,34 @@ def api_energy_ev():
         amps = int(request.args["amps"]) if request.args.get("amps") else None
     except ValueError:
         amps = None
+    try:
+        import radar
+        rain_near = bool((radar.latest() or {}).get("rain_near"))
+    except Exception:                    # noqa: BLE001 - no radar, no flag
+        rain_near = False
     return jsonify({"available": True, **energy.plan(CONFIG, attrs.get("battery_pct"),
                                                      sunrise=sunrise, amps_now=amps,
                                                      pv_w=attrs.get("pv_w"), load_w=attrs.get("load_w"),
-                                                     battery_w=attrs.get("battery_w"), sunrises=sunrises)})
+                                                     battery_w=attrs.get("battery_w"), sunrises=sunrises,
+                                                     rain_near=rain_near)})
+
+
+@app.post("/api/energy/car")
+def api_energy_car():
+    """The household telling the panel about the car: {plugged: true|false,
+    amps: 6|8|10, soc: 0-100}. Any of them; one small write."""
+    import energy
+    b = request.get_json(force=True, silent=True) or {}
+    plugged = b.get("plugged")
+    if plugged is not None and not isinstance(plugged, bool):
+        return jsonify({"error": "plugged must be true or false"}), 400
+    try:
+        st = energy.set_car(CONFIG, plugged=plugged,
+                            amps=int(b["amps"]) if b.get("amps") is not None else None,
+                            soc=int(b["soc"]) if b.get("soc") is not None else None)
+    except (TypeError, ValueError) as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"ok": True, "car": st})
 
 
 @app.get("/api/trips")

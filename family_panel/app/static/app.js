@@ -4533,7 +4533,8 @@
       D.ev = d && d.available ? d : null;
       if (D.ev) D.ev._at = Date.now();
       paintEvPlan();
-      if (SV && SV.on) { paintEvCard(); paintMusicCard(); }
+      paintCarSheet();
+      if (SV && SV.on) { paintEvCard(); paintMusicCard(); paintCarButton(); }
       /* the night screen too — otherwise it waits for the minute tick */
       if (!byId('sleep').hidden) { paintSleepEv(); paintSleepPower(); }
     }, function () { /* keep the last answer */ });
@@ -4558,6 +4559,102 @@
   }
 
   /* one short line: what to do */
+  /* ---- the car, as told (energy.py set_car / car_info) ----
+     A button on the screensaver and in the battery widget opens one sheet:
+     plugged in or not (and at which current), a 10 % slider for how full
+     the car is, and what filling it takes — from the house battery, the
+     free window, and what the rest would cost from the grid. */
+  function carLabel(e) {
+    var c = (e && e.car) || {};
+    if (c.plugged) return 'Car · ' + c.amps + ' A' + (c.soc != null ? ' · ~' + c.soc + '%' : '');
+    if (e && e.detected) return 'Car · looks plugged in (~' + e.amps_now + ' A)';
+    return 'Car · not plugged in' + (c.soc != null ? ' · ~' + c.soc + '%' : '');
+  }
+
+  function hrsShort(h) { return h >= 10 ? Math.round(h) + ' h' : h.toFixed(1).replace(/\.0$/, '') + ' h'; }
+
+  function carSheetBody() {
+    var e = D.ev || {}, c = e.car || {};
+    var amps = (e.options || []).map(function (o) { return o.amps; });
+    if (!amps.length) amps = [6, 8, 10];
+    var on = c.plugged ? c.amps : 0;
+    var seg = '<div class="car-seg">' +
+      '<button class="car-opt' + (on === 0 ? ' is-on' : '') + '" data-act="car-plug" data-amps="0">Not plugged in</button>' +
+      amps.map(function (a) {
+        return '<button class="car-opt' + (on === a ? ' is-on' : '') + '" data-act="car-plug" data-amps="' + a + '">' + a + ' A</button>';
+      }).join('') + '</div>' +
+      (!c.plugged && e.detected ? '<p class="car-note">The load looks like the car at ~' + esc(e.amps_now) +
+        ' A — tap the current to confirm, or Not plugged in.</p>' : '');
+    var val = c.soc != null ? Math.min(90, Math.max(10, Math.round(c.soc / 10) * 10)) : 50;
+    var slider = '<div class="car-soc"><div class="car-soc-head"><span class="lbl">How full is the car?</span>' +
+      '<span class="car-soc-val mono" id="carSocVal">' + (c.soc != null ? '~' + c.soc + '%' : val + '%?') + '</span></div>' +
+      '<input type="range" class="car-range" id="carSoc" min="10" max="90" step="10" value="' + val + '">' +
+      '<div class="car-ticks mono">' + [10, 20, 30, 40, 50, 60, 70, 80, 90].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
+      (c.plugged && c.soc_said != null && c.soc !== Math.round(c.soc_said) ? '<p class="car-note">Moving up as it charges — set it again whenever you check the car.</p>' : '') +
+      '</div>';
+    var figs = '';
+    if (c.to_full_kwh != null) {
+      var hf = c.hours_full || {};
+      var rows = [
+        ['To full', c.to_full_kwh.toFixed(1) + ' kWh from the wall'],
+        ['Time', amps.slice().reverse().map(function (a) { return hf[a] != null ? hrsShort(hf[a]) + ' at ' + a + ' A' : ''; }).filter(Boolean).join(' · ')],
+        ['House battery tonight', c.battery_kwh > 0 ? c.battery_kwh.toFixed(1) + ' kWh (~' + c.battery_pct + '% of the car)' : 'nothing spare'],
+        ['Free window', 'up to ' + c.free_day_kwh.toFixed(1) + ' kWh a day' + (c.free_days ? ' — ~' + Math.ceil(c.free_days) + ' days for the rest' : '')],
+        ['If cloud comes over', c.import_kwh > 0 ? 'the rest from the grid: ' + c.import_kwh.toFixed(1) + ' kWh ≈ $' + c.import_cost.toFixed(2) : 'nothing from the grid'],
+        ['All from the grid', '$' + c.full_cost.toFixed(2) + ' at ' + c.rate_c + 'c a kWh']
+      ];
+      figs = '<div class="car-figs">' + rows.map(function (r) {
+        return '<div class="car-fig' + (r[0] === 'If cloud comes over' && c.import_kwh > 0 ? ' is-warn' : '') + '"><span class="car-k">' +
+          esc(r[0]) + '</span><span class="car-v">' + esc(r[1]) + '</span></div>';
+      }).join('') + '</div>';
+    } else {
+      figs = '<p class="car-note">Set how full the car is to see what filling it takes and costs.</p>';
+    }
+    var warn = carWarnLine(e);
+    return seg + (warn ? '<p class="car-warn">' + esc(warn) + '</p>' : '') + slider + figs;
+  }
+
+  /* daytime, car on: the cloud / rain heads-up in one line */
+  function carWarnLine(e) {
+    var o = evOutlook(e), c = o && o.car;
+    if (!c || !e.detected) return '';
+    var bits = [];
+    if (c.rain_near) bits.push('Rain within 25 km on the radar');
+    if (c.sun_short_now) bits.push('the sun isn’t covering the house and the car right now');
+    else if (c.sun_short_at) bits.push('the sun drops below the house and the car about ' + fmtTime(c.sun_short_at));
+    var s = bits.join(' — ');
+    if (!c.ok) s += (s ? '. ' : '') + (c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) + ' to keep tonight covered.' : 'Unplug now to keep tonight covered.');
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  }
+
+  function openCarSheet() {
+    openSheet('<div id="carSheetBody">' + carSheetBody() + '</div>', { title: 'The car' });
+    loadEv();
+  }
+
+  function paintCarSheet() {
+    var host = byId('carSheetBody');
+    if (!host) return;
+    var focus = document.activeElement && document.activeElement.id === 'carSoc';
+    if (!focus) host.innerHTML = carSheetBody();
+  }
+
+  function carSend(body) {
+    return api('POST', '/api/energy/car', body).then(function () { return loadEv(); }, function (err) {
+      toast(err.message || 'Couldn’t save that');
+    });
+  }
+
+  function paintCarButton() {
+    var b = byId('svCar');
+    if (!b) return;
+    var e = evNow();
+    if (!e) { b.hidden = true; return; }
+    b.textContent = carLabel(e);
+    b.classList.toggle('is-on', !!(e.car && e.car.plugged) || !!e.detected);
+    b.hidden = false;
+  }
+
   /* ---- the day ahead (energy.py outlook): where the battery ends up by
      sunset on the forecast sun and the usual load, and what that leaves for
      tonight. Only while that evening is still ahead. ---- */
@@ -4668,6 +4765,11 @@
     }).join('') + '</div>' : '';
   }
 
+  function carBtnHtml(e) {
+    return '<button class="btn sm evx-carbtn' + ((e.car && e.car.plugged) || e.detected ? ' is-on' : '') +
+      '" data-act="car-open">' + esc(carLabel(e)) + '</button>';
+  }
+
   function evPlanHtml() {
     var e = evNow();
     if (!e) return '';
@@ -4693,7 +4795,7 @@
         '<span class="evx-k">by ' + esc(fmtTime(o.evening)) + '</span></div>' +
         '<div class="evx-stat"><span class="evx-big mono">' + Math.max(0, o.tonight.spare_kwh).toFixed(1) + '</span>' +
         '<span class="evx-k">kWh spare tonight</span></div></div>';
-      return '<div class="ev-plan"><div class="pf-title">Battery and EV forecast</div>' + head +
+      return '<div class="ev-plan"><div class="evx-top"><div class="pf-title">Battery and EV forecast</div>' + carBtnHtml(e) + '</div>' + head +
         '<p class="evx-adv">' + esc(olAdvice(e, o)) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + '</div>';
     }
     var tiles = (e.free_now || e.solar_now || !(e.options || []).length) ? '' :
@@ -4704,7 +4806,7 @@
           '<span class="evx-t">' + (o.all_night ? 'All night ✓' : (o.hours ? 'Stop ' + esc(fmtTime(o.stop_by)) : 'Not tonight')) + '</span>' +
           '<span class="evx-km">' + (o.km ? '~' + o.km + ' km' : '') + '</span></div>';
       }).join('') + '</div>';
-    return '<div class="ev-plan"><div class="pf-title">Battery and EV forecast</div>' + head + tiles +
+    return '<div class="ev-plan"><div class="evx-top"><div class="pf-title">Battery and EV forecast</div>' + carBtnHtml(e) + '</div>' + head + tiles +
       '<p class="evx-adv">' + esc(evShortAdvice(e)) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + '</div>';
   }
 
@@ -4823,10 +4925,13 @@
     }
     if (o && o.car) {
       var c = o.car;
-      if (c.ok) return { cls: 'is-ok', k: head, big: 'Fine until sunset ✓',
-                         sub: '~' + c.soc + '% by ' + fmtTime(c.evening) + ' · tonight still covered' };
+      var sky = (c.rain_near ? 'Rain within 25 km' : '') +
+        (c.sun_short_now ? (c.rain_near ? ' · ' : '') + 'sun not covering it now' :
+          (c.sun_short_at ? (c.rain_near ? ' · ' : '') + 'sun drops below it ~' + fmtTime(c.sun_short_at) : ''));
+      if (c.ok) return { cls: c.rain_near ? '' : 'is-ok', k: head, big: 'Fine until sunset ✓',
+                         sub: '~' + c.soc + '% by ' + fmtTime(c.evening) + ' · tonight still covered', sub2: sky };
       return { cls: 'is-warn', k: head, big: c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) : 'Unplug now',
-               sub: 'to keep tonight covered' + (c.stop_by ? '' : ' — the battery is needed') };
+               sub: 'to keep tonight covered' + (c.stop_by ? '' : ' — the battery is needed'), sub2: sky };
     }
     if (e.solar_now) return { cls: 'is-ok', k: head, big: 'Running on solar', sub: '' };
     var cur = e.now;
@@ -7763,6 +7868,12 @@
       case 'climate-open': openClimateSheet(); break;
       case 'solar-open': openSolarSheet(); break;
       case 'saver-now': saverNow(); break;
+      case 'car-open': openCarSheet(); break;
+      case 'car-plug': {
+        var am = Number(el.dataset.amps);
+        carSend(am ? { plugged: true, amps: am } : { plugged: false });
+        break;
+      }
       case 'close-sheet': closeSheet(); break;
       case 'scrim': if (e.target === el) closeSheet(); break;
       default: break;
@@ -7807,6 +7918,20 @@
       state.srcFilter = e.target.value;
       var root = e.target.closest('.np, .sn-sheet, .tva-sheet');
       if (root) patchSrcFilter(root);
+    }
+  });
+
+  /* the car slider: the label follows the thumb, the value is saved on release */
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'carSoc') {
+      var v = byId('carSocVal');
+      if (v) v.textContent = e.target.value + '%';
+    }
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'carSoc') {
+      e.target.blur();
+      carSend({ soc: Number(e.target.value) });
     }
   });
 
@@ -8590,6 +8715,7 @@
     paintEvCard();
     paintMusicCard();
     paintPowerCard();
+    paintCarButton();
     var trip = dueTrip();
     if (trip) {
       host.className = 'sv-next is-on is-trip' + (leaveIn(trip) <= 5 ? ' is-urgent' : '');
@@ -8707,6 +8833,13 @@
   byId('saver').addEventListener('pointerdown', function (e) {
     var t = e.target && e.target.closest ? e.target : null;
     var radarUp = Date.now() < RADAR.bigUntil;
+    if (t && t.closest('#svCar')) {
+      e.preventDefault();
+      e.stopPropagation();
+      svStop();
+      openCarSheet();
+      return;
+    }
     var onChip = t && t.closest('#svRainChip');
     var onCorner = t && t.closest('#svRadar') && !radarUp;
     if (radarUp || onChip || onCorner) {
@@ -10280,8 +10413,31 @@
         busy: busy ? { soc: 68, evening: hm(n + 180), low_at: null,
           tonight: { spare_kwh: 9.4, need_kwh: 8.0, amps: 6, all_night: false, hours: 6.2, car_kwh: 8.9 } } : null,
         car: { amps: 8, soc: 74, evening: hm(n + 180), low_at: null, ok: !busy, stop_by: busy ? hm(n + 55) : null,
+          rain_near: busy, sun_short_at: hm(n + 40), sun_short_now: false,
           tonight: { spare_kwh: 11.2, need_kwh: 8.0, amps: 6, all_night: false, hours: 7.4, car_kwh: 10.6 } },
         charge_now: null };
+    }
+    /* the car, as told: same shape as energy.car_info */
+    function mockCar() {
+      var c = M.car || (M.car = { plugged: true, amps: 8, soc: 50 });
+      var out = { plugged: !!c.plugged, amps: c.plugged ? c.amps : null, soc: c.soc, soc_said: c.soc,
+        usable_kwh: 65, rate_c: 45, pct_per_kwh: 1.35 };
+      if (c.soc == null) return out;
+      var full = (100 - c.soc) / 100 * 65 / 0.88, bat = Math.min(6.4, full), rest = full - bat;
+      out.to_full_kwh = Math.round(full * 10) / 10;
+      out.hours_full = { 6: Math.round(full / 1.44 * 10) / 10, 8: Math.round(full / 1.92 * 10) / 10, 10: Math.round(full / 2.4 * 10) / 10 };
+      out.battery_kwh = bat; out.battery_pct = Math.round(bat * 0.88 / 65 * 100);
+      out.free_day_kwh = 7.2; out.free_days = Math.round(rest / 7.2 * 10) / 10;
+      out.import_kwh = Math.round(rest * 10) / 10; out.import_cost = Math.round(rest * 45) / 100;
+      out.full_cost = Math.round(full * 45) / 100;
+      return out;
+    }
+    if (path === '/api/energy/car') {
+      var mc = M.car || (M.car = { plugged: true, amps: 8, soc: 50 });
+      if (body.plugged === false) mc.plugged = false;
+      if (body.plugged === true) { mc.plugged = true; mc.amps = body.amps || mc.amps; }
+      if (body.soc != null) mc.soc = body.soc;
+      return { ok: true, car: mc };
     }
     if (path === '/api/energy/ev') {
       if (Q.get('ev') === '0') return { available: false };      // ?ev=0: no car card
@@ -10303,6 +10459,7 @@
                   { amps: 10, kw: 2.4, hours: 2.4, all_night: false, stop_by: '00:45', car_kwh: 5.8, km: 35 }],
         advice: 'About 5.9 kWh (~35 km) to spare tonight, whichever setting. At 6 A stop by 02:30 — set the car\'s charging timer to end then, or unplug.',
         outlook: Q.get('outlook') ? mockOutlook() : null,
+        car: mockCar(),
         _mock: true };
     }
     if (path === '/api/alerts') {
