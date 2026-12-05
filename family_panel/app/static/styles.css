@@ -1362,6 +1362,36 @@ ul, ol { list-style: none; }
   color: #FFFFFF;
 }
 .sv-ev[hidden] { display: none; }
+/* now playing, on the screensaver */
+.sv-music {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  max-width: 44vw;
+  padding: 0.875rem 1.25rem;
+  border-radius: 1.25rem;
+  background: rgba(12, 14, 18, 0.72);
+  color: #FFFFFF;
+}
+.sv-music[hidden] { display: none; }
+.svm-row { display: flex; align-items: center; gap: 0.875rem; min-width: 0; }
+.svm-art {
+  position: relative;
+  flex: 0 0 auto;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.6);
+}
+.svm-art svg { width: 1.75rem; height: 1.75rem; }
+.svm-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.svm-txt { display: flex; flex-direction: column; min-width: 0; }
+.svm-t { font-size: 1.375rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svm-a { font-size: 1rem; color: rgba(255, 255, 255, 0.75); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-ev.is-warn { border-left-color: #F2C14E; }
 .sv-ev .ev-k { font-size: 0.875rem; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
 .sv-ev .ev-big { font-size: 2rem; font-weight: 700; line-height: 1.1; }

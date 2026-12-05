@@ -221,6 +221,16 @@ def sample_energy(config: dict) -> None:
         tile = next((t for t in config.get("ha_tiles", []) or [] if t.get("type") == "solar"), None)
         if not tile:
             return
+        # first run: the last eight weeks from Home Assistant's statistics
+        tried = db.get_json_setting(energy.BACKFILL_KEY + ":tried") or 0
+        if not db.get_json_setting(energy.BACKFILL_KEY) and __import__("time").time() - tried > 6 * 3600:
+            db.set_json_setting(energy.BACKFILL_KEY + ":tried", __import__("time").time())
+            try:
+                n = energy.backfill(config, tile)
+                db.mark_sync("energy", True, f"back-filled {n} half-hours from Home Assistant")
+            except Exception as e:
+                log.warning("energy back-fill failed (tries again in 6 h): %s", e)
+                db.mark_sync("energy", False, f"back-fill: {str(e)[:180]}")
         a = ha.solar_shape(tile, (ha.cached_states() or {}).get("states", {})).get("attrs") or {}
         if a.get("load_w") is None and a.get("battery_pct") is None:
             return

@@ -107,3 +107,46 @@ def test_an_oven_is_not_a_car():
     for i, kw in enumerate([0.6, 0.6, 2.6, 2.6, 0.6, 0.6, 2.6, 0.6]):     # cycling element
         rows.append({"ts": db.to_utc_iso(t + timedelta(minutes=5 * i)), "load_w": kw * 1000})
     assert energy.ev_stretches(rows, CFG) == set()
+
+
+def test_backfill_from_home_assistant_statistics_once():
+    db.set_json_setting(energy.BACKFILL_KEY, None)
+    tile = {"type": "solar", "load_power": "sensor.load", "pv_power": "sensor.pv",
+            "battery_level": "sensor.soc"}
+    now = datetime(2026, 12, 5, 12, 0, tzinfo=db.UTC)
+    h1, h2 = now - timedelta(hours=10), now - timedelta(hours=9)
+    asked = {}
+
+    def fetch(config, ids, start, end):
+        asked.update(ids=ids, start=start)
+        return {"sensor.load": [{"start": h1.timestamp() * 1000, "mean": 650.0},
+                                {"start": h2.isoformat(), "mean": 700.0}],
+                "sensor.pv": [{"start": h1.timestamp() * 1000, "mean": 0.0}],
+                "sensor.soc": [{"start": h1.timestamp() * 1000, "mean": 72.0}]}
+    # a real 5-minute sample already there wins
+    energy.record({"load_w": 999, "pv_w": 0, "battery_w": 0, "soc": 70}, h1)
+    added = energy.backfill({}, tile, now, fetch)
+    assert added == 3                                     # 2 hours x 2 halves, minus the one already there
+    assert set(asked["ids"]) == {"sensor.load", "sensor.pv", "sensor.soc"}
+    assert (now - asked["start"]).days == 56
+    rows = {r["ts"]: r for r in db.connect().execute("SELECT * FROM energy_samples")}
+    assert rows[db.to_utc_iso(h1)]["load_w"] == 999
+    assert rows[db.to_utc_iso(h1 + timedelta(minutes=30))]["load_w"] == 650
+    assert rows[db.to_utc_iso(h2)]["load_w"] == 700
+    assert energy.backfill({}, tile, now, fetch) == 0       # only ever once
+    db.set_json_setting(energy.BACKFILL_KEY, None)
+
+
+def test_backfill_derives_load_when_there_is_no_load_sensor():
+    db.set_json_setting(energy.BACKFILL_KEY, None)
+    tile = {"type": "solar", "pv_power": "sensor.pv", "grid_power": "sensor.grid",
+            "battery_power": "sensor.batt", "invert_grid": True}
+    now = datetime(2026, 12, 5, 12, 0, tzinfo=db.UTC)
+    h = now - timedelta(hours=3)
+    fetch = lambda c, ids, s, e: {"sensor.pv": [{"start": h.isoformat(), "mean": 0}],       # noqa: E731
+                                  "sensor.grid": [{"start": h.isoformat(), "mean": 0}],
+                                  "sensor.batt": [{"start": h.isoformat(), "mean": -800}]}
+    energy.backfill({}, tile, now, fetch)
+    row = db.connect().execute("SELECT load_w FROM energy_samples WHERE ts=?", (db.to_utc_iso(h),)).fetchone()
+    assert row["load_w"] == 800                             # battery discharging 800 W into the house
+    db.set_json_setting(energy.BACKFILL_KEY, None)

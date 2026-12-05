@@ -281,3 +281,99 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
                 t += timedelta(minutes=5)
             out["runs_out"] = _hhmm(t)
     return out
+
+
+# ------------------------------------------------- back-fill from Home Assistant
+# Home Assistant keeps hourly long-term statistics (mean) for measurement
+# sensors, normally for as long as it has run. On the first start the panel
+# asks for the last eight weeks of the Sungrow's load / PV / grid / battery
+# sensors and lays each hour down as two half-hour samples — enough for the
+# weekday half-hour medians to be useful on day one. Its own 5-minute
+# samples always win (INSERT OR IGNORE), and it runs once.
+BACKFILL_KEY = "energy:backfilled"
+BACKFILL_WEEKS = 8
+
+
+def _stat_start(v) -> datetime | None:
+    try:
+        if isinstance(v, (int, float)):
+            return datetime.fromtimestamp(v / 1000 if v > 1e11 else v, db.UTC)
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).astimezone(db.UTC)
+    except (TypeError, ValueError, OSError):
+        return None
+
+
+def fetch_statistics(config: dict, ids: list[str], start: datetime, end: datetime) -> dict:
+    """{statistic_id: [{start, mean}]} hourly, power converted to W."""
+    import json as _json
+    import assist
+    base, token = assist._resolve(config)
+    ws = assist._ws_connect(assist._ws_url(base), timeout=60)
+    try:
+        err = assist._authenticate(ws, token)
+        if err:
+            raise RuntimeError(err)
+        ws.send(_json.dumps({
+            "id": 1, "type": "recorder/statistics_during_period",
+            "start_time": start.astimezone(db.UTC).isoformat(),
+            "end_time": end.astimezone(db.UTC).isoformat(),
+            "statistic_ids": ids, "period": "hour", "types": ["mean"],
+            "units": {"power": "W"},
+        }))
+        while True:
+            msg = assist._recv_json(ws)
+            if msg is False:
+                raise RuntimeError("Home Assistant closed the connection")
+            if isinstance(msg, dict) and msg.get("id") == 1 and msg.get("type") == "result":
+                if not msg.get("success"):
+                    raise RuntimeError(str((msg.get("error") or {}).get("message") or "statistics refused"))
+                return msg.get("result") or {}
+    finally:
+        try:
+            ws.close()
+        except Exception:                   # noqa: BLE001
+            pass
+
+
+def backfill(config: dict, tile: dict, now: datetime | None = None, fetch=None) -> int:
+    """Lay down the last eight weeks from HA's hourly statistics. Returns
+    how many samples were added (0 if already done)."""
+    if db.get_json_setting(BACKFILL_KEY):
+        return 0
+    import ha
+    now = (now or datetime.now(db.UTC)).astimezone(db.UTC)
+    ents = ha.solar_entities(tile)
+    ids = [e for e in (ents.get(k) for k in ("load_power", "pv_power", "grid_power",
+                                              "battery_power", "battery_level")) if e]
+    if not ids:
+        db.set_json_setting(BACKFILL_KEY, {"at": db.utc_now_iso(), "added": 0, "note": "no sensors"})
+        return 0
+    stats = (fetch or fetch_statistics)(config, ids, now - timedelta(weeks=BACKFILL_WEEKS), now)
+    hours: dict = {}
+    for key in ("load_power", "pv_power", "grid_power", "battery_power", "battery_level"):
+        for point in stats.get(ents.get(key) or "", []) or []:
+            t = _stat_start(point.get("start"))
+            if t is None or point.get("mean") is None:
+                continue
+            hours.setdefault(t, {})[key] = float(point["mean"])
+    added = 0
+    conn = db.connect()
+    with conn:
+        for t, v in hours.items():
+            batt = v.get("battery_power")
+            if batt is not None and tile.get("invert_battery"):
+                batt = -batt
+            grid = v.get("grid_power")
+            if grid is not None and tile.get("invert_grid"):
+                grid = -grid
+            load = v.get("load_power")
+            if load is None and None not in (v.get("pv_power"), grid, batt):
+                load = v["pv_power"] - grid - batt
+            for half in (0, 30):
+                ts = db.to_utc_iso(t + timedelta(minutes=half))
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO energy_samples(ts, load_w, pv_w, battery_w, soc) VALUES(?,?,?,?,?)",
+                    (ts, load, v.get("pv_power"), batt, v.get("battery_level")))
+                added += cur.rowcount
+    db.set_json_setting(BACKFILL_KEY, {"at": db.utc_now_iso(), "added": added, "hours": len(hours)})
+    return added

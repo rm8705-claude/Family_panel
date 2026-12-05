@@ -4560,6 +4560,29 @@
     if (host) host.innerHTML = evPlanHtml();
   }
 
+  /* What's playing, on the screensaver: one line per Sonos group that is
+     actually playing (rooms playing together are one), with the art. */
+  function paintMusicCard() {
+    var host = byId('svMusic');
+    if (!host) return;
+    var list = mediaTiles();
+    var groups = list.length ? sonosGroups(list).filter(function (g) {
+      return g.some(function (t) { return t.attrs && t.attrs.playing; });
+    }).slice(0, 2) : [];
+    if (!groups.length) { host.hidden = true; host.innerHTML = ''; return; }
+    host.innerHTML = groups.map(function (g) {
+      var t = g.filter(function (x) { return x.attrs && x.attrs.playing; })[0] || g[0];
+      var a = t.attrs || {};
+      return '<div class="svm-row">' +
+        '<span class="svm-art">' + (a.entity_picture
+          ? '<img src="' + esc(a.entity_picture) + '" alt="" onerror="this.remove()">' : '') +
+        ICON.playlist + '</span>' +
+        '<span class="svm-txt"><span class="svm-t">' + esc(a.title || a.source || 'Playing') + '</span>' +
+        '<span class="svm-a">' + esc([a.artist, groupName(g)].filter(Boolean).join(' · ')) + '</span></span></div>';
+    }).join('');
+    host.hidden = false;
+  }
+
   /* on the screensaver, only while the car looks to be charging */
   function paintEvCard() {
     var host = byId('svEv');
@@ -5782,7 +5805,8 @@
   var JOB_LABEL = {
     ics: 'Calendar sync', imap: 'Magic import mailbox',
     weather: 'Weather', ha: 'Home Assistant', bom: 'BOM warnings',
-    fuel: 'Fuel prices', radar: 'Rain radar'
+    fuel: 'Fuel prices', radar: 'Rain radar', energy: 'EV planner history',
+    announce: 'Sonos leave reminders'
   };
 
   var statusTimer = null;
@@ -8308,6 +8332,7 @@
     paintTripMaps();
     paintRadar();
     paintEvCard();
+    paintMusicCard();
     var trip = dueTrip();
     if (trip) {
       host.className = 'sv-next is-on is-trip' + (leaveIn(trip) <= 5 ? ' is-urgent' : '');
@@ -8424,6 +8449,8 @@
     paintRadar();
     var evc = byId('svEv');
     if (evc) evc.hidden = true;
+    var smc = byId('svMusic');
+    if (smc) smc.hidden = true;
     /* Renders and camera refreshes were paused behind the frame — one pass
        now, so the wall is current by the time the fade finishes. */
     renderSoon();
