@@ -39,7 +39,14 @@ VOLTS = 240                  # Queensland mains usually sits ~240 V (230 V nomin
 # the wall, house and car alike. The loss between the battery and the wall
 # (battery -> inverter, ~5 %) applies to all of that load equally.
 INVERTER_EFF = 0.95
-DETECT_EXCESS_W = 1100
+# The car is "seen" when the last 15 minutes sit at least this far above the
+# usual load AND the extra matches one of the charger's steps closely and
+# steadily. At 240 V the steps are 1.44 / 1.92 / 2.40 kW, 0.48 kW apart, so a
+# match within 0.22 kW is unambiguous, and an aircon pulling 1.6 or 2.2 kW
+# (which a loose match would happily call 6 or 10 A) doesn't qualify.
+DETECT_EXCESS_W = 850
+DETECT_TOL_KW = 0.15           # the fallback (no start seen) has to match closely
+DETECT_SPREAD_KW = 0.35
 
 
 def _cfg_amps(config: dict) -> list[int]:
@@ -101,46 +108,65 @@ def _slot(dt: datetime) -> int:
 # left out first. The charger has a clear fingerprint: the load jumps by
 # one of its steps within five minutes, stays up by about that much, and
 # later falls back. An oven or a kettle doesn't hold a step like that.
-STEP_TOL_KW = 0.35           # how close a jump must be to a charger step
+STEP_TOL_KW = 0.2            # how close a jump must be to a charger step (they're 0.48 apart)
+STEP_LEVEL_TOL_KW = 0.3      # and the stretch must sit at about that step above where it started
 MIN_CHARGE_SAMPLES = 6       # half an hour at least
 
 
-def ev_stretches(rows: list, config: dict | None = None) -> set:
-    """The timestamps that belong to a car-charging stretch."""
-    steps = [ev_kw(a, config) for a in _cfg_amps(config or {})]
-    marked, i, n = set(), 1, len(rows)
+def find_stretches(rows: list, config: dict | None = None) -> list[dict]:
+    """Car-charging stretches: a jump of one charger step (within 5 or 10
+    minutes), then at least half an hour whose level sits at about that step
+    above where it started — steady, the way a car charger is and an
+    inverter aircon isn't. [{amps, ts: [...]}]"""
+    amps_list = _cfg_amps(config or {})
+    steps = [ev_kw(a, config) for a in amps_list]
+    found_list, i, n = [], 1, len(rows)
+
+    def gap(x, y):
+        return _local(rows[y]["ts"]) - _local(rows[x]["ts"])
+
     while i < n:
-        a, b = rows[i - 1], rows[i]
-        if a["load_w"] is None or b["load_w"] is None:
+        b = rows[i]
+        if b["load_w"] is None:
             i += 1
             continue
-        if (_local(b["ts"]) - _local(a["ts"])) > timedelta(minutes=10):
+        found = None
+        for back in (1, 2):                       # a car can ramp over two samples
+            if i - back < 0 or rows[i - back]["load_w"] is None:
+                continue
+            if gap(i - back, i) > timedelta(minutes=5 * back + 2):
+                continue
+            pre = rows[i - back]["load_w"] / 1000
+            jump = b["load_w"] / 1000 - pre
+            step = next((st for st in steps if abs(jump - st) <= STEP_TOL_KW), None)
+            if step is not None:
+                found = (pre, step)
+                break
+        if not found:
             i += 1
             continue
-        jump = (b["load_w"] - a["load_w"]) / 1000
-        step = next((s for s in steps if abs(jump - s) <= STEP_TOL_KW), None)
-        if step is None and i >= 2 and rows[i - 2]["load_w"] is not None and \
-                (_local(b["ts"]) - _local(rows[i - 2]["ts"])) <= timedelta(minutes=12):
-            # a car can ramp up across two samples: try the 10-minute jump
-            a = rows[i - 2]
-            jump = (b["load_w"] - a["load_w"]) / 1000
-            step = next((s for s in steps if abs(jump - s) <= STEP_TOL_KW), None)
-        if step is None:
-            i += 1
-            continue
-        floor = a["load_w"] / 1000 + step - 0.5      # still carrying the car
+        pre, step = found
+        floor = pre + step - 0.6                  # still carrying the car
         j, run = i, []
         while j < n and rows[j]["load_w"] is not None and rows[j]["load_w"] / 1000 >= floor:
-            if j > i and (_local(rows[j]["ts"]) - _local(rows[j - 1]["ts"])) > timedelta(minutes=10):
+            if j > i and gap(j - 1, j) > timedelta(minutes=7):
                 break
-            run.append(rows[j]["ts"])
+            run.append(j)
             j += 1
-        if len(run) >= MIN_CHARGE_SAMPLES:
-            marked.update(run)
+        levels = sorted(rows[x]["load_w"] / 1000 - pre for x in run)
+        steady = levels and abs(levels[len(levels) // 2] - step) <= STEP_LEVEL_TOL_KW
+        if len(run) >= MIN_CHARGE_SAMPLES and steady:
+            found_list.append({"amps": amps_list[steps.index(step)], "ts": [rows[x]["ts"] for x in run]})
             i = j
         else:
             i += 1
-    return marked
+    return found_list
+
+
+def ev_stretches(rows: list, config: dict | None = None) -> set:
+    """The timestamps that belong to any car-charging stretch."""
+    return {ts for st in find_stretches(rows, config) for ts in st["ts"]}
+
 
 
 def baseline(now: datetime, weeks: int = 8, config: dict | None = None) -> dict:
@@ -274,11 +300,31 @@ def roof_factor(fc: dict | None, now: datetime) -> float | None:
     return median(ratios) if len(ratios) >= 5 else None
 
 
+PV_FORECAST_UNTIL_H = 12      # the morning factor isn't applied to the afternoon sun
+
+
 def pv_forecast_w(fc: dict | None, k: float | None, t: datetime) -> float | None:
+    """Predicted PV at t. Each Open-Meteo value is the mean over the hour
+    ending at its label, so it stands for that hour's middle; between two
+    middles the value is drawn as a straight line — a morning ramp, not a
+    staircase that jumps a whole hour's sun in at X:05."""
     if not fc or k is None:
         return None
-    v = fc.get("hours", {}).get(_key(_hour_end(t)))
-    return None if v is None else k * v["rad"]
+    if t.hour >= PV_FORECAST_UNTIL_H:
+        return 0.0
+    hours = fc.get("hours", {})
+    # the hour whose middle is at or just before t, and the one after
+    x = t - timedelta(minutes=30)
+    hb = x.replace(minute=0, second=0, microsecond=0)
+    end1, end2 = hb + timedelta(hours=1), hb + timedelta(hours=2)
+    v1, v2 = hours.get(_key(end1)), hours.get(_key(end2))
+    if v1 is None and v2 is None:
+        return None
+    frac = (x - hb).total_seconds() / 3600
+    r1 = v1["rad"] if v1 else v2["rad"]
+    r2 = v2["rad"] if v2 else r1
+    return k * (r1 + (r2 - r1) * frac)
+
 
 
 def _morning(now: datetime) -> datetime:
@@ -287,12 +333,14 @@ def _morning(now: datetime) -> datetime:
     return d.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def forecast_takeover(base: dict, fc: dict | None, k: float | None, now: datetime) -> datetime | None:
-    """First time the coming morning the forecast PV covers the usual load
-    for 15 minutes running; None without a forecast."""
+def forecast_takeover(base: dict, fc: dict | None, k: float | None, now: datetime,
+                      morning: datetime | None = None) -> datetime | None:
+    """First time on the given morning (default: the coming one) the
+    forecast PV covers the usual load for 15 minutes running; None without
+    a forecast. Noon if it never does."""
     if not fc or k is None:
         return None
-    m = _morning(now)
+    m = morning or _morning(now)
     t = max(now, m.replace(hour=4))
     end = m.replace(hour=12)
     run = 0
@@ -304,10 +352,11 @@ def forecast_takeover(base: dict, fc: dict | None, k: float | None, now: datetim
         if run >= 3:
             return t - timedelta(minutes=10)
         t += timedelta(minutes=5)
-    return end                                # never covers it before noon: a dark morning
+    return end
 
 
-def dull_tomorrow(fc: dict | None, now: datetime) -> dict | None:
+
+def dull_tomorrow(fc: dict | None, now: datetime, morning: datetime | None = None) -> dict | None:
     """The coming day's sunlight against the fortnight's usual (daily sums
     of radiation, so the roof factor cancels out)."""
     if not fc:
@@ -315,13 +364,14 @@ def dull_tomorrow(fc: dict | None, now: datetime) -> dict | None:
     sums = {}
     for k, v in fc.get("hours", {}).items():
         sums[k[:10]] = sums.get(k[:10], 0.0) + v["rad"]
-    day = _morning(now).strftime("%Y-%m-%d")
+    day = (morning or _morning(now)).strftime("%Y-%m-%d")
     past = [v for d, v in sums.items() if d < now.strftime("%Y-%m-%d")]
     if day not in sums or len(past) < 5:
         return None
     usual = median(past)
     ratio = sums[day] / usual if usual else 1.0
-    return {"ratio": round(ratio, 2), "dull": ratio < 0.5}
+    word = "today" if day == now.strftime("%Y-%m-%d") else "tomorrow"
+    return {"ratio": round(ratio, 2), "dull": ratio < 0.5, "day": word}
 
 
 # ---------------------------------------------------------------- the plan
@@ -348,7 +398,19 @@ def house_need_kwh(base: dict, start: datetime, end: datetime,
 
 
 def detect(config: dict, base: dict, now: datetime) -> dict | None:
-    """The car, from the last 15 minutes of load against normal."""
+    """The car. First choice: a charging stretch that's still going — the
+    jump when it started, measured against the minutes just before, which
+    is what tells a charger from an aircon (a quieter or busier house
+    doesn't move it). Fallback, for a charge already under way when the
+    panel started: the last 15 minutes steadily above usual by very nearly
+    one charger step."""
+    recent = _rows(now - timedelta(hours=4))
+    if recent:
+        last = recent[-1]["ts"]
+        fresh = _local(last) >= now - timedelta(minutes=12)
+        for st in reversed(find_stretches(recent, config)):
+            if fresh and st["ts"][-1] == last:
+                return {"amps": st["amps"], "excess_kw": round(ev_kw(st["amps"], config), 2), "how": "start"}
     rows = _rows(now - timedelta(minutes=16))
     if len(rows) < 3:
         return None
@@ -358,13 +420,14 @@ def detect(config: dict, base: dict, now: datetime) -> dict | None:
         if r["load_w"] is None or n is None:
             return None
         excess.append(r["load_w"] / 1000 - n)
-    if min(excess) * 1000 < DETECT_EXCESS_W:
+    if min(excess) * 1000 < DETECT_EXCESS_W or max(excess) - min(excess) > DETECT_SPREAD_KW:
         return None
     avg = sum(excess) / len(excess)
     amps = min(_cfg_amps(config), key=lambda a: abs(ev_kw(a, config) - avg))
-    if abs(ev_kw(amps, config) - avg) > 0.6:
-        return None                          # something else big is on (oven, aircon)
-    return {"amps": amps, "excess_kw": round(avg, 2)}
+    if abs(ev_kw(amps, config) - avg) > DETECT_TOL_KW:
+        return None                          # something else is on (aircon, oven)
+    return {"amps": amps, "excess_kw": round(avg, 2), "how": "level"}
+
 
 
 def _hhmm(dt: datetime) -> str:
@@ -397,53 +460,101 @@ def surplus_now(config: dict, now: datetime) -> dict | None:
     return {"spare_kw": round(spare, 2), "amps": max(steps)} if steps else None
 
 
+def _days(now: datetime) -> tuple[int, int]:
+    """(days with any history, days with live 5-minute data)."""
+    per = {}
+    for r in _rows(now - timedelta(days=60)):
+        d = _local(r["ts"]).date()
+        per[d] = per.get(d, 0) + 1
+    return len(per), sum(1 for v in per.values() if v >= 100)
+
+
+def _runs_out(base, fc, k, avail, amps, config, start, until) -> datetime | None:
+    """When the battery would reach its reserve with the car on at `amps`
+    from `start` — counting the forecast sun, like the plan does. None if it
+    lasts to `until`."""
+    t, left = start, avail
+    while t < until:
+        pv = (pv_forecast_w(fc, k, t) or 0.0) / 1000
+        left -= max(0.0, _kw_at(base, t) + ev_kw(amps, config) - pv) / INVERTER_EFF * 5 / 60
+        if left <= 0:
+            return t
+        t += timedelta(minutes=5)
+    return None
+
+
 def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: str | None = None,
          amps_now: int | None = None, pv_w: float | None = None, load_w: float | None = None,
          battery_w: float | None = None) -> dict:
+    """Is the car on, and how should tonight go? The battery has to carry
+    the house (and the car) until the EARLIER of: the forecast sun covering
+    the usual load, or the free window opening (the Sungrow doesn't
+    discharge in it — grid power is free then)."""
     now = now or datetime.now(db.LOCAL_TZ)
     base = baseline(now, config=config)
-    days = len({_local(r["ts"]).date() for r in _rows(now - timedelta(days=60))})
+    days, live_days = _days(now)
     seen = detect(config, base, now)
     if amps_now is None and seen:
         amps_now = seen["amps"]
+    fw = str(config.get("free_window") or "11:00-14:00")
+    free_now, free_end = _in_window(now, fw)
+    try:
+        fh, fm = (int(x) for x in fw.split("-")[0].split(":"))
+    except ValueError:
+        fh, fm = 11, 0
     fc = _fc()
     k = roof_factor(fc, now)
+
+    # Which morning are we planning for? Before noon it's this one — unless
+    # the sun (or the free window) has already taken over, in which case
+    # it's tomorrow's, and the answer for now is "solar is covering it".
+    morning = _morning(now)
+    solar_now = False
+    fc_until = forecast_takeover(base, fc, k, now, morning)
     usual_until = solar_takes_over(now, sunrise)
-    fc_until = forecast_takeover(base, fc, k, now)
-    until = fc_until or usual_until
+    covered_now = pv_w is not None and load_w is not None and pv_w >= load_w and 5 <= now.hour < 17
+    if now.hour < 12 and (covered_now or (fc_until is not None and fc_until <= now + timedelta(minutes=5))
+                          or free_now or now >= morning.replace(hour=fh, minute=fm)):
+        solar_now = covered_now or (fc_until is not None and fc_until <= now + timedelta(minutes=5))
+        morning = morning + timedelta(days=1)
+        fc_until = forecast_takeover(base, fc, k, now, morning)
+    if usual_until <= now + timedelta(minutes=5):
+        usual_until = usual_until + timedelta(days=1)
+    sun_until = fc_until or usual_until
+    free_start = morning.replace(hour=fh, minute=fm)
+    until = min(sun_until, free_start)
+    until_reason = "free power" if free_start < sun_until else "solar"
+
     out = {"detected": bool(seen), "amps_now": amps_now, "excess_kw": (seen or {}).get("excess_kw"),
-           "soc": soc, "until": _hhmm(until), "usual_until": _hhmm(usual_until),
-           "forecast": fc_until is not None, "roof_w_per_wm2": round(k, 1) if k else None,
-           "days_learned": days, "options": [], "advice": None,
-           "free_window": str(config.get("free_window") or "11:00-14:00")}
-    # Before sunset the battery is still filling from the roof, so tonight's
-    # figures are a floor, not the answer — say so rather than under-promise.
+           "soc": soc, "until": _hhmm(until), "until_reason": until_reason,
+           "usual_until": _hhmm(usual_until), "forecast": fc_until is not None,
+           "roof_w_per_wm2": round(k, 1) if k else None,
+           "days_learned": days, "live_days": live_days, "options": [], "advice": None,
+           "free_window": fw, "free_now": free_now, "free_until": _hhmm(free_end) if free_end else None,
+           "solar_now": solar_now}
+    # Afternoon: the roof is still filling the battery, so tonight's figures
+    # are a floor, not the answer.
     out["solar_charging"] = bool(pv_w is not None and load_w is not None and pv_w > load_w + 200
-                                 and now.hour >= 10)
-    # Will the battery refill tomorrow? If the day looks dull, what the car
-    # takes tonight may have to come from the grid tomorrow evening.
-    out["tomorrow"] = dull_tomorrow(fc, now)
-    # OVO Free 3: during the window grid power is free — but the Sungrow
-    # will happily cover the car from the battery instead unless it's set
-    # to charge from the grid then. Catch that.
-    free_now, free_until = _in_window(now, out["free_window"])
-    out["free_now"] = free_now
-    out["free_until"] = _hhmm(free_until) if free_until else None
+                                 and 10 <= now.hour < 17)
+    out["tomorrow"] = dull_tomorrow(fc, now, morning)
     out["surplus"] = surplus_now(config, now) if not seen else None
+    if fc_until and until_reason == "solar" and abs((fc_until - usual_until).total_seconds()) >= 30 * 60:
+        out["until_dir"] = "later" if fc_until > usual_until else "earlier"
     if soc is None:
         out["advice"] = "No battery level from the Sungrow yet."
         return out
+
     cap, res = _capacity(config), _reserve(config)
     avail = max(0.0, (soc - res) / 100 * cap)
     need = house_need_kwh(base, now, until, fc, k)
     spare = avail - need
     out.update(available_kwh=round(avail, 1), house_kwh=round(need, 1), spare_kwh=round(spare, 1),
                capacity_kwh=cap, reserve_pct=res)
-    hours_to_go = (until - now).total_seconds() / 3600
+    hours_to_go = max(0.0, (until - now).total_seconds() / 3600)
     for a in _cfg_amps(config):
         draw = ev_kw(a, config) / INVERTER_EFF           # battery kWh per hour of charging
         hrs = max(0.0, spare / draw) if spare > 0 else 0.0
-        all_night = hrs >= hours_to_go
+        all_night = spare > 0 and hrs >= hours_to_go
         car_kwh = min(hrs, hours_to_go) * ev_kw(a, config)
         out["options"].append({
             "amps": a, "kw": round(ev_kw(a, config), 2),
@@ -453,28 +564,24 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
             "km": round(car_kwh * 6)})                      # ~6 km per kWh from the wall
     opts = {o["amps"]: o for o in out["options"]}
     fits = [o for o in out["options"] if o["all_night"]]
-    fw = out["free_window"]
-    try:
-        fw_start = int(fw.split("-")[0].split(":")[0])
-    except (ValueError, IndexError):
-        fw_start = 11
-    when = "today" if now.hour < fw_start else "tomorrow"
+    fw_txt = fw.replace("-", "–")
+    when = "today" if now < now.replace(hour=fh, minute=fm) else "tomorrow"
+    until_txt = f"{_hhmm(until)} ({'free power from then' if until_reason == 'free power' else 'solar takes over'})"
+
     if free_now:
         top = max(opts)
         out["suggest"] = top
-        out["advice"] = (f"Free power until {out['free_until']} — charge at {top} A now.")
-        if seen and battery_w is not None and battery_w < -500:
-            out["warning"] = ("The battery is feeding the car, not the free grid power — set the Sungrow "
-                              f"to charge from the grid {fw.replace('-', '–')} so the car (and the battery) "
-                              "fill up for free.")
+        out["advice"] = f"Free power until {out['free_until']} — charge at {top} A now."
+    elif solar_now:
+        out["suggest"] = None
+        out["advice"] = "Solar is covering the house now — the battery isn't being drawn on."
     elif spare <= 0.3:
-        out["advice"] = (f"Unplug — the house needs the battery until {_hhmm(until)}. "
-                         f"Charge free {fw.replace('-', '–')} {when} instead.")
+        out["advice"] = f"Unplug — the house needs the battery until {until_txt}. Charge free {fw_txt} {when} instead."
         out["suggest"] = None
     elif fits:
         best = max(fits, key=lambda o: o["amps"])
         out["suggest"] = best["amps"]
-        out["advice"] = (f"{best['amps']} A is fine all night — the battery still lasts until {_hhmm(until)}.")
+        out["advice"] = f"{best['amps']} A is fine all night — the battery lasts until {until_txt}."
     else:
         # No setting lasts all night. The car gets the same energy whichever
         # current — the battery's spare is the spare — so the setting only
@@ -485,32 +592,31 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         out["advice"] = (f"About {low['car_kwh']} kWh (~{low['km']} km) to spare tonight, whichever setting. "
                          f"At {low['amps']} A stop by {low['stop_by']} — set the car's charging timer "
                          f"to end then, or unplug.")
-    if out["tomorrow"] and out["tomorrow"]["dull"] and not free_now and spare > 0.3:
-        out["caution"] = (f"Tomorrow looks dull (about {round(out['tomorrow']['ratio'] * 100)}% of the usual "
-                          f"sun), so the battery may not refill — what the car takes tonight could come "
-                          f"from the grid tomorrow night. The free {fw.replace('-', '–')} window is the "
-                          f"safer way to charge.")
-    if fc_until and abs((fc_until - usual_until).total_seconds()) >= 30 * 60:
-        out["until_note"] = (f"{'later' if fc_until > usual_until else 'earlier'} than usual "
-                             f"({_hhmm(usual_until)}) — the forecast says "
-                             f"{'cloud' if fc_until > usual_until else 'a clear start'}")
+    t = out["tomorrow"]
+    if t and t["dull"] and not free_now and not solar_now and spare > 0.3:
+        out["caution"] = (f"{t['day'].capitalize()} looks dull (about {round(t['ratio'] * 100)}% of the usual "
+                          f"sun), so the battery may not refill — what the car takes now could come from "
+                          f"the grid later. The free {fw_txt} window is the safer way to charge.")
+        out["caution_short"] = f"{t['day'].capitalize()} looks dull — the free {fw_txt} window is safer."
     if amps_now and amps_now in opts:
         cur = opts[amps_now]
         out["now"] = cur
         # The JetCharge (PZQ85-0011A) only takes a new current before the
-        # car end is plugged in, so a change means unplug, press, replug.
-        if out.get("suggest") and out["suggest"] != amps_now:
+        # car end is plugged in, so a change means unplug, press, replug —
+        # only worth asking for when the current setting doesn't last.
+        if (not free_now and not solar_now and not cur["all_night"] and out.get("suggest")
+                and out["suggest"] != amps_now):
             out["switch"] = (f"Switch to {out['suggest']} A: unplug at the car, press the "
                              f"charger's button to {out['suggest']} A, plug back in.")
-        if not cur["all_night"]:
-            # when the battery would hit its reserve if left on at this rate
-            t, left = now, avail
-            while left > 0 and t < until + timedelta(hours=12):
-                kw = (_kw_at(base, t) + ev_kw(amps_now, config)) / INVERTER_EFF
-                left -= kw * 5 / 60
-                t += timedelta(minutes=5)
-            out["runs_out"] = _hhmm(t)
+        elif free_now and out.get("suggest") and out["suggest"] != amps_now:
+            out["switch"] = (f"Free power: switch to {out['suggest']} A (unplug at the car, press the "
+                             f"button, plug back in).")
+        if not free_now and not solar_now and not cur["all_night"]:
+            ro = _runs_out(base, fc, k, avail, amps_now, config, now, until)
+            if ro:
+                out["runs_out"] = _hhmm(ro)
     return out
+
 
 
 # ------------------------------------------------- back-fill from Home Assistant
@@ -599,7 +705,11 @@ def backfill(config: dict, tile: dict, now: datetime | None = None, fetch=None) 
             load = v.get("load_power")
             if load is None and None not in (v.get("pv_power"), grid, batt):
                 load = v["pv_power"] - grid - batt
-            for half in (0, 30):
+            # A statistics mean covers [t, t+1h); its two half-hour samples
+            # sit at the middle of each half, so both fall in the hour
+            # "ending t+1h" (the forecast's convention) and in the right
+            # half-hour slot.
+            for half in (15, 45):
                 ts = db.to_utc_iso(t + timedelta(minutes=half))
                 cur = conn.execute(
                     "INSERT OR IGNORE INTO energy_samples(ts, load_w, pv_w, battery_w, soc) VALUES(?,?,?,?,?)",

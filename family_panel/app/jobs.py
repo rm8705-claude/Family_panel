@@ -237,12 +237,15 @@ def sample_energy(config: dict) -> None:
             fc_age = (datetime.now(db.UTC) - db.parse_utc(fc["at"])).total_seconds() if fc.get("at") else None
         except Exception:
             fc_age = None
-        if fc_age is None or fc_age > energy.FC_MAX_AGE_S:
+        fc_tried = db.get_json_setting(energy.SOLAR_FC_KEY + ":tried") or 0
+        if (fc_age is None or fc_age > energy.FC_MAX_AGE_S) and __import__("time").time() - fc_tried > 900:
+            db.set_json_setting(energy.SOLAR_FC_KEY + ":tried", __import__("time").time())
             try:
                 import trips
                 energy.refresh_solar_forecast(trips.home(config))
             except Exception as e:
-                log.info("solar forecast fetch failed: %s", e)
+                # tried again in 15 minutes, not on every 5-minute tick
+                log.warning("solar forecast fetch failed: %s", e)
         cached = ha.cached_states() or {}
         # Home Assistant offline: the cache is the last thing it said, and
         # recording that every 5 minutes would teach a flat, false "normal".

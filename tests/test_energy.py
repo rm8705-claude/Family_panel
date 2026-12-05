@@ -132,13 +132,16 @@ def test_backfill_from_home_assistant_statistics_once():
     # a real 5-minute sample already there wins
     energy.record({"load_w": 999, "pv_w": 0, "battery_w": 0, "soc": 70}, h1)
     added = energy.backfill({}, tile, now, fetch)
-    assert added == 3                                     # 2 hours x 2 halves, minus the one already there
+    assert added == 4                                     # 2 hours x 2 half-hour middles
     assert set(asked["ids"]) == {"sensor.load", "sensor.pv", "sensor.soc"}
     assert (now - asked["start"]).days == 56
     rows = {r["ts"]: r for r in db.connect().execute("SELECT * FROM energy_samples")}
-    assert rows[db.to_utc_iso(h1)]["load_w"] == 999
-    assert rows[db.to_utc_iso(h1 + timedelta(minutes=30))]["load_w"] == 650
-    assert rows[db.to_utc_iso(h2)]["load_w"] == 700
+    assert rows[db.to_utc_iso(h1)]["load_w"] == 999            # the live sample is untouched
+    assert rows[db.to_utc_iso(h1 + timedelta(minutes=15))]["load_w"] == 650
+    assert rows[db.to_utc_iso(h1 + timedelta(minutes=45))]["load_w"] == 650
+    assert rows[db.to_utc_iso(h2 + timedelta(minutes=15))]["load_w"] == 700
+    # both halves fall in the hour "ending" h1 + 1h, the forecast's convention
+    assert energy._hour_end(h1 + timedelta(minutes=15)) == energy._hour_end(h1 + timedelta(minutes=45))
     assert energy.backfill({}, tile, now, fetch) == 0       # only ever once
     db.set_json_setting(energy.BACKFILL_KEY, None)
 
@@ -153,7 +156,8 @@ def test_backfill_derives_load_when_there_is_no_load_sensor():
                                   "sensor.grid": [{"start": h.isoformat(), "mean": 0}],
                                   "sensor.batt": [{"start": h.isoformat(), "mean": -800}]}
     energy.backfill({}, tile, now, fetch)
-    row = db.connect().execute("SELECT load_w FROM energy_samples WHERE ts=?", (db.to_utc_iso(h),)).fetchone()
+    row = db.connect().execute("SELECT load_w FROM energy_samples WHERE ts=?",
+                               (db.to_utc_iso(h + timedelta(minutes=15)),)).fetchone()
     assert row["load_w"] == 800                             # battery discharging 800 W into the house
     db.set_json_setting(energy.BACKFILL_KEY, None)
 
@@ -245,7 +249,7 @@ def test_cloudy_morning_pushes_takeover_later_and_needs_more_battery():
     assert p_cloudy["until"] > p_clear["until"]
     assert p_cloudy["house_kwh"] > p_clear["house_kwh"]
     assert p_cloudy["spare_kwh"] < p_clear["spare_kwh"]
-    assert p_cloudy.get("until_note") and "later" in p_cloudy["until_note"]
+    assert p_cloudy.get("until_dir") == "later"
 
 
 def test_dull_tomorrow_cautions_against_draining_tonight():
@@ -257,15 +261,17 @@ def test_dull_tomorrow_cautions_against_draining_tonight():
     assert p["tomorrow"]["dull"] is True and "Tomorrow looks dull" in p["caution"]
 
 
-def test_free_window_catches_the_battery_feeding_the_car():
+def test_free_window_says_charge_at_full_speed():
+    """The household's Sungrow doesn't discharge in the free window, so
+    there's no battery warning — just 'free power, full speed'."""
     now = datetime(2026, 12, 4, 12, 0, tzinfo=db.LOCAL_TZ)
     seed(now)
     for m in (15, 10, 5):
-        energy.record({"load_w": 600 + 2400, "pv_w": 0, "battery_w": -3000, "soc": 70}, now - timedelta(minutes=m))
-    p = energy.plan(CFG, 70, now, battery_w=-3000)
+        energy.record({"load_w": 600 + 1920, "pv_w": 0, "battery_w": 0, "soc": 70}, now - timedelta(minutes=m))
+    p = energy.plan(CFG, 70, now)
     assert p["free_now"] and p["free_until"] == "14:00" and p["suggest"] == 10
-    assert "charge from the grid" in p["warning"]
-    assert "warning" not in energy.plan(CFG, 70, now, battery_w=1500)        # Sungrow set to grid-charge
+    assert p["advice"].startswith("Free power until 14:00") and "warning" not in p
+    assert "runs_out" not in p and p["switch"].startswith("Free power: switch to 10 A")
 
 
 def test_spare_solar_suggests_plugging_in():
@@ -276,3 +282,86 @@ def test_spare_solar_suggests_plugging_in():
     cfg = {**CFG, "free_window": "11:00-13:00"}
     p = energy.plan(cfg, 99, now)
     assert p["surplus"] == {"spare_kw": 2.6, "amps": 10}
+
+
+
+# ---- from the review: the morning, the free window, aircon, the curve
+
+def test_after_the_sun_takes_over_it_plans_for_tomorrow_not_now():
+    now = datetime(2026, 12, 4, 9, 0, tzinfo=db.LOCAL_TZ)
+    fc = _fc_days(now)
+    seed_with_pv(now, fc, k=6.0)
+    db.set_json_setting(energy.SOLAR_FC_KEY, fc)
+    p = energy.plan(CFG, 80, now, pv_w=3000, load_w=600)
+    assert p["solar_now"] is True and p["advice"].startswith("Solar is covering the house")
+    assert p["house_kwh"] > 3                         # tonight's need, not ~0 for "until 09:00"
+    assert "all night" not in p["advice"]
+
+
+def test_a_dark_morning_only_has_to_last_until_the_free_window():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    fc = _fc_days(now, cloudy_until=13)               # sun never covers the house before noon
+    seed_with_pv(now, _fc_days(now), k=6.0)
+    db.set_json_setting(energy.SOLAR_FC_KEY, fc)
+    p = energy.plan(CFG, 70, now)
+    assert p["until"] == "11:00" and p["until_reason"] == "free power"
+
+
+def test_switch_only_asked_for_when_the_current_setting_does_not_last():
+    now = datetime(2026, 12, 4, 23, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=0.4)
+    for m in (15, 10, 5):
+        energy.record({"load_w": 400 + 1440, "pv_w": 0, "battery_w": 0, "soc": 100}, now - timedelta(minutes=m))
+    p = energy.plan(CFG, 100, now)
+    assert p["amps_now"] == 6 and p["now"]["all_night"] and p["suggest"] == 10
+    assert "switch" not in p                        # 6 A already lasts: no unplug-replug for nothing
+
+
+def test_aircon_is_not_taken_for_the_car():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now)
+    for extra in (1.65, 2.15):                      # between the 6/8 and 8/10 A steps
+        for m in (15, 10, 5):
+            energy.record({"load_w": 600 + extra * 1000, "pv_w": 0, "battery_w": 0, "soc": 70},
+                          now - timedelta(minutes=m))
+        assert energy.plan(CFG, 70, now)["detected"] is False
+    # an inverter aircon ramping around isn't a steady charger either
+    t = datetime(2026, 12, 3, 19, 0, tzinfo=db.LOCAL_TZ)
+    levels = [0.6, 2.5, 1.4, 2.9, 1.2, 2.6, 1.3, 2.8, 1.5, 0.6]
+    rows = [{"ts": db.to_utc_iso(t + timedelta(minutes=5 * i)), "load_w": kw * 1000} for i, kw in enumerate(levels)]
+    assert energy.ev_stretches(rows, CFG) == set()
+
+
+def test_six_amps_still_seen_when_the_house_is_quieter_than_usual():
+    """The house went quiet (0.5 kW against a usual 0.8) before the car was
+    plugged in at 6 A: against 'usual' that's only 1.14 kW extra, but the
+    jump at plug-in is the full 1.44 kW step."""
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=0.8)
+    for m in range(80, 40, -5):
+        energy.record({"load_w": 500, "pv_w": 0, "battery_w": 0, "soc": 70}, now - timedelta(minutes=m))
+    for m in range(40, 0, -5):
+        energy.record({"load_w": 500 + 1440, "pv_w": 0, "battery_w": 0, "soc": 70}, now - timedelta(minutes=m))
+    p = energy.plan(CFG, 70, now)
+    assert p["detected"] and p["amps_now"] == 6
+
+
+def test_forecast_ramps_between_hours_not_in_steps():
+    fc = {"hours": {"2026-12-05T07:00": {"rad": 100}, "2026-12-05T08:00": {"rad": 300}}}
+    at = lambda h, m: energy.pv_forecast_w(fc, 1.0, datetime(2026, 12, 5, h, m, tzinfo=db.LOCAL_TZ))  # noqa: E731
+    assert at(6, 30) == 100 and at(7, 0) == 200 and at(7, 30) == 300
+    assert energy.pv_forecast_w(fc, 1.0, datetime(2026, 12, 5, 13, 0, tzinfo=db.LOCAL_TZ)) == 0.0   # mornings only
+
+
+def test_runs_out_counts_the_forecast_sun_like_the_plan_does():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    fc = _fc_days(now)
+    seed_with_pv(now, fc, k=6.0)
+    db.set_json_setting(energy.SOLAR_FC_KEY, fc)
+    for m in (15, 10, 5):
+        energy.record({"load_w": 600 + 2400, "pv_w": 0, "battery_w": 0, "soc": 45}, now - timedelta(minutes=m))
+    p = energy.plan(CFG, 45, now)
+    after = lambda hhmm: (int(hhmm[:2]) * 60 + int(hhmm[3:]) - (now.hour * 60 + now.minute)) % 1440  # noqa: E731
+    assert "runs_out" in p and p["now"]["stop_by"]
+    # left on at 10 A the battery reaches its reserve no earlier than "stop by" says
+    assert after(p["runs_out"]) >= after(p["now"]["stop_by"])

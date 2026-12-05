@@ -4514,9 +4514,21 @@
   function loadEv() {
     return GET('/api/energy/ev').then(function (d) {
       D.ev = d && d.available ? d : null;
+      if (D.ev) D.ev._at = Date.now();
       paintEvPlan();
       if (SV && SV.on) paintEvCard();
     }, function () { /* keep the last answer */ });
+  }
+
+  /* The planner's last answer, unless it's gone stale (backend down) — a
+     "charging, lasts until…" card must not sit on the wall for hours. And
+     the free window is checked against the panel's own clock, so "Free
+     until 2 pm" goes at 2 pm, not up to two minutes later. */
+  function evNow() {
+    var e = D.ev;
+    if (!e || !e._at || Date.now() - e._at > 10 * 60000) return null;
+    if (e.free_now && e.free_until && nowMins() >= mins(e.free_until)) return null;
+    return e;
   }
 
   function evOptionText(o) {
@@ -4527,14 +4539,15 @@
 
   /* "(later than usual 6:40 — cloud forecast)" beside the take-over time */
   function evUntilNote(e) {
-    if (!e.until_note || !e.usual_until) return e.forecast ? ' <span class="muted2">(from the forecast)</span>' : '';
-    var later = e.until > e.usual_until;
+    if (e.until_reason === 'free power') return ' <span class="ev-note">(free power from then)</span>';
+    if (!e.until_dir || !e.usual_until) return e.forecast ? ' <span class="muted2">(from the forecast)</span>' : '';
+    var later = e.until_dir === 'later';
     return ' <span class="ev-note">(' + (later ? 'later' : 'earlier') + ' than the usual ' +
       esc(fmtTime(e.usual_until)) + ' — ' + (later ? 'cloud forecast' : 'clear start forecast') + ')</span>';
   }
 
   function evPlanHtml() {
-    var e = D.ev;
+    var e = evNow();
     if (!e) return '';
     if (e.available_kwh == null) return '<div class="ev-plan"><div class="pf-title">EV charging</div>' +
       '<p class="muted">' + esc(e.advice || 'No battery figures yet.') + '</p></div>';
@@ -4547,14 +4560,24 @@
         '<span class="ev-t">' + esc(evOptionText(o)) + '</span>' +
         '<span class="ev-km mono">' + (o.car_kwh ? o.car_kwh + ' kWh · ~' + o.km + ' km' : '') + '</span></div>';
     }).join('');
-    return '<div class="ev-plan"><div class="pf-title">EV charging tonight</div>' +
+    var title = e.free_now ? 'EV charging — free power now' : (e.solar_now ? 'EV charging — solar now' : 'EV charging tonight');
+    if (e.free_now || e.solar_now) {
+      return '<div class="ev-plan"><div class="pf-title">' + title + '</div>' +
+        (e.detected ? '<p class="ev-seen">The car looks to be charging at about <b>' + e.amps_now + ' A</b>.</p>' : '') +
+        (e.surplus ? '<p class="ev-surplus">Solar to spare right now: <b>' + e.surplus.spare_kw.toFixed(1) +
+          ' kW</b> with the battery full — a good time to plug in at <b>' + e.surplus.amps + ' A</b>.</p>' : '') +
+        '<p class="ev-adv">' + esc(e.advice || '') + '</p>' +
+        (e.switch ? '<p class="ev-switch">' + esc(e.switch) + '</p>' : '') +
+        '<p class="muted2 ev-learn">Tonight’s figures show here from the afternoon.</p></div>';
+    }
+    return '<div class="ev-plan"><div class="pf-title">' + title + '</div>' +
       (e.detected ? '<p class="ev-seen">The car looks to be charging at about <b>' + e.amps_now + ' A</b>' +
-        (e.runs_out ? ' — at this rate the battery reaches its reserve about <b>' + esc(fmtTime(e.runs_out)) + '</b>.' : '.') +
+        (e.runs_out ? ' — left on, the battery reaches its reserve about <b>' + esc(fmtTime(e.runs_out)) + '</b>.' : '.') +
         '</p>' : '') +
       (e.solar_charging ? '<p class="ev-seen">Solar is still filling the battery — these are tonight’s ' +
         '<b>least</b> figures; check again after sunset.</p>' : '') +
       '<p class="ev-sum">Battery <b>' + Math.round(e.soc) + '%</b> · ' + e.available_kwh + ' kWh above the ' +
-      e.reserve_pct + '% reserve · the house needs ~' + e.house_kwh + ' kWh until solar takes over at <b>' +
+      e.reserve_pct + '% reserve · the house needs ~' + e.house_kwh + ' kWh until <b>' +
       esc(fmtTime(e.until)) + '</b>' + evUntilNote(e) + ' · <b>' + Math.max(0, e.spare_kwh) + ' kWh</b> to spare.</p>' +
       (e.warning ? '<p class="ev-warn">' + esc(e.warning) + '</p>' : '') +
       (e.caution ? '<p class="ev-caution">' + esc(e.caution) + '</p>' : '') +
@@ -4567,7 +4590,9 @@
       (e.switch ? '<p class="ev-switch">' + esc(e.switch) + '</p>' : '') +
       '<p class="muted2 ev-learn">The charger takes a new current only before the car end is plugged in.</p>' +
       (e.days_learned < 14 ? '<p class="muted2 ev-learn">Still learning your usual overnight use (' + e.days_learned +
-        ' day' + (e.days_learned === 1 ? '' : 's') + ' so far) — the figures firm up over a fortnight.</p>' : '') +
+        ' day' + (e.days_learned === 1 ? '' : 's') + ' so far) — the figures firm up over a fortnight.</p>'
+        : (e.live_days < 7 ? '<p class="muted2 ev-learn">Usual use is from Home Assistant’s hourly history; spotting ' +
+          'the car settles in over the first week of the panel’s own 5-minute readings (' + e.live_days + ' so far).</p>' : '')) +
       '</div>';
   }
 
@@ -4581,6 +4606,8 @@
   function paintMusicCard() {
     var host = byId('svMusic');
     if (!host) return;
+    var evCard = byId('svEv');
+    if (evCard && !evCard.hidden) { host.hidden = true; return; }
     var list = mediaTiles();
     var groups = list.length ? sonosGroups(list).filter(function (g) {
       return g.some(function (t) { return t.attrs && t.attrs.playing; });
@@ -4599,40 +4626,54 @@
     host.hidden = false;
   }
 
-  /* on the screensaver, only while the car looks to be charging */
+  /* The screensaver card (and a dimmer line on the night sleep screen):
+     what matters from across the room, with ONE time on it. */
+  function evCardState() {
+    var e = evNow();
+    if (!e) return null;
+    if (!e.detected && e.surplus && !e.free_now) {
+      return { cls: 'is-ok', k: 'Solar to spare · battery full', big: 'Good time to charge the car',
+               sub: e.surplus.spare_kw.toFixed(1) + ' kW going to the grid — plug in at ' + e.surplus.amps + ' A' };
+    }
+    if (!e.detected || e.available_kwh == null) return null;
+    var head = 'EV charging · ~' + e.amps_now + ' A · battery ' + Math.round(e.soc) + '%';
+    if (e.free_now) {
+      return { cls: 'is-ok', k: head, big: 'Free power until ' + fmtTime(e.free_until), sub: e.switch || e.advice || '' };
+    }
+    if (e.solar_now) return { cls: 'is-ok', k: head, big: 'Running on solar', sub: e.advice || '' };
+    var cur = e.now;
+    if (!cur) return null;                       // a step the planner doesn't know
+    if (cur.all_night) {
+      return { cls: 'is-ok', k: head, big: 'Fine until ' + fmtTime(e.until) + ' ✓', sub: e.caution_short || '' };
+    }
+    return { cls: 'is-warn', k: head,
+             big: cur.stop_by ? 'Stop charging by ' + fmtTime(cur.stop_by) : 'Unplug — not enough battery',
+             sub: e.switch || e.advice || '', sub2: e.caution_short || '' };
+  }
+
+  function evCardHtml(c) {
+    return '<span class="ev-k">' + esc(c.k) + '</span><span class="ev-big">' + esc(c.big) + '</span>' +
+      (c.sub ? '<span class="ev-sub">' + esc(c.sub) + '</span>' : '') +
+      (c.sub2 ? '<span class="ev-sub ev-sub-c">' + esc(c.sub2) + '</span>' : '');
+  }
+
   function paintEvCard() {
     var host = byId('svEv');
     if (!host) return;
-    var e = D.ev;
-    if (e && !e.detected && e.surplus) {
-      /* not charging, but the roof has more than the house and a full
-         battery can use: worth knowing from across the room */
-      host.className = 'sv-ev is-ok';
-      host.innerHTML = '<span class="ev-k">Solar to spare · battery full</span>' +
-        '<span class="ev-big">Good time to charge the car</span>' +
-        '<span class="ev-sub">' + e.surplus.spare_kw.toFixed(1) + ' kW going to the grid — plug in at ' +
-        e.surplus.amps + ' A</span>';
-      host.hidden = false;
-      return;
-    }
-    if (!e || !e.detected || e.available_kwh == null) { host.hidden = true; return; }
-    if (e.free_now) {
-      host.className = 'sv-ev' + (e.warning ? ' is-warn' : ' is-ok');
-      host.innerHTML = '<span class="ev-k">EV charging · ~' + e.amps_now + ' A · free power</span>' +
-        '<span class="ev-big">Free until ' + esc(fmtTime(e.free_until)) + '</span>' +
-        '<span class="ev-sub">' + esc(e.warning || e.switch || e.advice || '') + '</span>';
-      host.hidden = false;
-      return;
-    }
-    var cur = e.now;
-    if (!cur) { host.hidden = true; return; }      // a step the planner doesn't know
-    var ok = cur.all_night;
-    host.className = 'sv-ev' + (ok ? ' is-ok' : ' is-warn');
-    host.innerHTML = '<span class="ev-k">EV charging · ~' + e.amps_now + ' A · battery ' + Math.round(e.soc) + '%</span>' +
-      '<span class="ev-big">' + (ok ? 'Lasts until ' + esc(fmtTime(e.until)) + ' ✓'
-        : (e.runs_out ? 'Battery runs low ~' + esc(fmtTime(e.runs_out)) : 'Battery won’t last the night')) + '</span>' +
-      '<span class="ev-sub">' + esc(e.switch || e.advice || '') + '</span>' +
-      (e.caution ? '<span class="ev-sub ev-sub-c">' + esc(e.caution) + '</span>' : '');
+    var c = evCardState();
+    if (!c) { host.hidden = true; return; }
+    host.className = 'sv-ev ' + c.cls;
+    host.innerHTML = evCardHtml(c);
+    host.hidden = false;
+  }
+
+  function paintSleepEv() {
+    var host = byId('sleepEv');
+    if (!host) return;
+    var c = evCardState();
+    if (!c || c.k.indexOf('EV charging') !== 0) { host.hidden = true; return; }   // the car only, at night
+    host.className = 'sleep-ev ' + c.cls;
+    host.innerHTML = evCardHtml(c);
     host.hidden = false;
   }
 
@@ -7650,6 +7691,7 @@
       st.className = 'sleep-trip' + (trip ? ' is-on' : '') + (trip && leaveIn(trip) <= 5 ? ' is-urgent' : '');
       st.style.cssText = trip && trip.person ? pstyle(trip.person) : '';
       st.innerHTML = trip ? tripCardHtml(trip) : '';
+      paintSleepEv();
     }
     paintTripMaps();
     var wasUp = !el.hidden;
@@ -10230,12 +10272,19 @@
     if (path === '/api/radar') return { show: false, frames: [] };
     if (path === '/api/energy/ev') {
       return { available: true, detected: true, amps_now: 8, soc: 64, available_kwh: 16.2, house_kwh: 9.8,
-        spare_kwh: 6.4, reserve_pct: 10, until: '06:50', days_learned: 5, suggest: 6, runs_out: '04:40',
-        now: { amps: 8, kw: 1.84, hours: 3.1, all_night: false, stop_by: '01:20', km: 37 },
-        options: [{ amps: 6, kw: 1.38, hours: 4.2, all_night: false, stop_by: '02:30', km: 38 },
-                  { amps: 8, kw: 1.84, hours: 3.1, all_night: false, stop_by: '01:20', km: 37 },
-                  { amps: 10, kw: 2.3, hours: 2.5, all_night: false, stop_by: '00:45', km: 37 }],
-        advice: 'Charge at 6 A until 02:30, then unplug — that keeps the battery going until 06:50.' };
+        spare_kwh: 6.4, reserve_pct: 10, until: '06:50', until_reason: 'solar', usual_until: '06:20',
+        until_dir: 'later', forecast: true, days_learned: 56, live_days: 3, suggest: 6, runs_out: '04:40',
+        free_window: '11:00-14:00', free_now: false, free_until: null, solar_now: false, solar_charging: false,
+        same_energy_kwh: 6.1, surplus: null,
+        caution: 'Tomorrow looks dull (about 40% of the usual sun), so the battery may not refill — what the car takes now could come from the grid later. The free 11:00–14:00 window is the safer way to charge.',
+        caution_short: 'Tomorrow looks dull — the free 11:00–14:00 window is safer.',
+        switch: 'Switch to 6 A: unplug at the car, press the charger\'s button to 6 A, plug back in.',
+        now: { amps: 8, kw: 1.92, hours: 3.0, all_night: false, stop_by: '01:20', car_kwh: 5.8, km: 35 },
+        options: [{ amps: 6, kw: 1.44, hours: 4.1, all_night: false, stop_by: '02:30', car_kwh: 5.9, km: 35 },
+                  { amps: 8, kw: 1.92, hours: 3.0, all_night: false, stop_by: '01:20', car_kwh: 5.8, km: 35 },
+                  { amps: 10, kw: 2.4, hours: 2.4, all_night: false, stop_by: '00:45', car_kwh: 5.8, km: 35 }],
+        advice: 'About 5.9 kWh (~35 km) to spare tonight, whichever setting. At 6 A stop by 02:30 — set the car\'s charging timer to end then, or unplug.',
+        _mock: true };
     }
     if (path === '/api/alerts') {
       return { items: [{ id: 'IDQ20885', title: 'Severe Thunderstorm Warning for Brisbane and parts of Moreton Bay',
