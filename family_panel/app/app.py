@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import db
 from config import BASE_DIR, load_config, env
 
-APP_VERSION = "0.50.0"
+APP_VERSION = "0.50.1"
 
 CONFIG = load_config()
 db.init_db(CONFIG)
@@ -1027,13 +1027,16 @@ def api_energy_ev():
     attrs = ha.solar_shape(tile, (ha.cached_states() or {}).get("states", {})).get("attrs") or {}
     w = weather.latest() or {}
     daily = w.get("daily") or []
-    sunrise = (daily[1] if len(daily) > 1 else (daily[0] if daily else {})).get("sunrise")
+    # the morning that comes next: today's if it's still before noon
+    pick = 0 if datetime.now(db.LOCAL_TZ).hour < 12 else 1
+    sunrise = (daily[pick] if len(daily) > pick else (daily[0] if daily else {})).get("sunrise")
     try:
         amps = int(request.args["amps"]) if request.args.get("amps") else None
     except ValueError:
         amps = None
     return jsonify({"available": True, **energy.plan(CONFIG, attrs.get("battery_pct"),
-                                                     sunrise=sunrise, amps_now=amps)})
+                                                     sunrise=sunrise, amps_now=amps,
+                                                     pv_w=attrs.get("pv_w"), load_w=attrs.get("load_w"))})
 
 
 @app.get("/api/trips")

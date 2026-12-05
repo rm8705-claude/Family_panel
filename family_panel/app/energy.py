@@ -34,8 +34,11 @@ log = logging.getLogger("family-panel.energy")
 
 SLOT_MIN = 30
 KEEP_DAYS = 400
-VOLTS = 230
-EV_EFFICIENCY = 0.9          # battery -> inverter -> charger -> car, roughly
+VOLTS = 240                  # Queensland mains usually sits ~240 V (230 V nominal)
+# The Sungrow's load sensor already measures what the charger pulls from
+# the wall, house and car alike. The loss between the battery and the wall
+# (battery -> inverter, ~5 %) applies to all of that load equally.
+INVERTER_EFF = 0.95
 DETECT_EXCESS_W = 1100
 
 
@@ -116,6 +119,12 @@ def ev_stretches(rows: list, config: dict | None = None) -> set:
             continue
         jump = (b["load_w"] - a["load_w"]) / 1000
         step = next((s for s in steps if abs(jump - s) <= STEP_TOL_KW), None)
+        if step is None and i >= 2 and rows[i - 2]["load_w"] is not None and \
+                (_local(b["ts"]) - _local(rows[i - 2]["ts"])) <= timedelta(minutes=12):
+            # a car can ramp up across two samples: try the 10-minute jump
+            a = rows[i - 2]
+            jump = (b["load_w"] - a["load_w"]) / 1000
+            step = next((s for s in steps if abs(jump - s) <= STEP_TOL_KW), None)
         if step is None:
             i += 1
             continue
@@ -184,14 +193,23 @@ def solar_takes_over(now: datetime, sunrise: str | None = None) -> datetime:
 
 
 # ---------------------------------------------------------------- the plan
+DEFAULT_KW = 0.6            # an unknown half-hour, until there's history
+
+
+def _kw_at(base: dict, t: datetime) -> float:
+    kw = normal_kw(base, t)
+    return DEFAULT_KW if kw is None else kw
+
+
 def house_need_kwh(base: dict, start: datetime, end: datetime) -> float:
+    """Battery kWh the house's usual load takes from start to end
+    (wall energy grossed up by the inverter loss)."""
     kwh, t = 0.0, start
     while t < end:
         step = min(end, t + timedelta(minutes=5))
-        kw = normal_kw(base, t)
-        kwh += (kw if kw is not None else 0.6) * (step - t).total_seconds() / 3600
+        kwh += _kw_at(base, t) * (step - t).total_seconds() / 3600
         t = step
-    return kwh
+    return kwh / INVERTER_EFF
 
 
 def detect(config: dict, base: dict, now: datetime) -> dict | None:
@@ -219,7 +237,7 @@ def _hhmm(dt: datetime) -> str:
 
 
 def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: str | None = None,
-         amps_now: int | None = None) -> dict:
+         amps_now: int | None = None, pv_w: float | None = None, load_w: float | None = None) -> dict:
     now = now or datetime.now(db.LOCAL_TZ)
     base = baseline(now, config=config)
     days = len({_local(r["ts"]).date() for r in _rows(now - timedelta(days=60))})
@@ -230,6 +248,10 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     out = {"detected": bool(seen), "amps_now": amps_now, "excess_kw": (seen or {}).get("excess_kw"),
            "soc": soc, "until": _hhmm(until), "days_learned": days, "options": [], "advice": None,
            "free_window": str(config.get("free_window") or "11:00-14:00")}
+    # Before sunset the battery is still filling from the roof, so tonight's
+    # figures are a floor, not the answer — say so rather than under-promise.
+    out["solar_charging"] = bool(pv_w is not None and load_w is not None and pv_w > load_w + 200
+                                 and now.hour >= 10)
     if soc is None:
         out["advice"] = "No battery level from the Sungrow yet."
         return out
@@ -241,29 +263,42 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
                capacity_kwh=cap, reserve_pct=res)
     hours_to_go = (until - now).total_seconds() / 3600
     for a in _cfg_amps(config):
-        draw = ev_kw(a, config) / EV_EFFICIENCY          # what it takes from the battery
+        draw = ev_kw(a, config) / INVERTER_EFF           # battery kWh per hour of charging
         hrs = max(0.0, spare / draw) if spare > 0 else 0.0
         all_night = hrs >= hours_to_go
+        car_kwh = min(hrs, hours_to_go) * ev_kw(a, config)
         out["options"].append({
             "amps": a, "kw": round(ev_kw(a, config), 2),
             "hours": round(min(hrs, hours_to_go), 1), "all_night": all_night,
             "stop_by": None if all_night or hrs <= 0 else _hhmm(now + timedelta(hours=hrs)),
-            "km": round(min(hrs, hours_to_go) * ev_kw(a, config) * 6.5)})   # ~6.5 km per kWh
+            "car_kwh": round(car_kwh, 1),
+            "km": round(car_kwh * 6)})                      # ~6 km per kWh from the wall
     opts = {o["amps"]: o for o in out["options"]}
     fits = [o for o in out["options"] if o["all_night"]]
+    fw = out["free_window"]
+    try:
+        fw_start = int(fw.split("-")[0].split(":")[0])
+    except (ValueError, IndexError):
+        fw_start = 11
+    when = "today" if now.hour < fw_start else "tomorrow"
     if spare <= 0.3:
         out["advice"] = (f"Unplug — the house needs the battery until {_hhmm(until)}. "
-                         f"Charge free {out['free_window'].replace('-', '–')} tomorrow instead.")
+                         f"Charge free {fw.replace('-', '–')} {when} instead.")
         out["suggest"] = None
     elif fits:
         best = max(fits, key=lambda o: o["amps"])
         out["suggest"] = best["amps"]
         out["advice"] = (f"{best['amps']} A is fine all night — the battery still lasts until {_hhmm(until)}.")
     else:
+        # No setting lasts all night. The car gets the same energy whichever
+        # current — the battery's spare is the spare — so the setting only
+        # decides when charging has to stop. Lowest current = latest stop.
         low = opts[min(opts)]
         out["suggest"] = low["amps"]
-        out["advice"] = (f"Charge at {low['amps']} A until {low['stop_by']}, then unplug — "
-                         f"that keeps the battery going until {_hhmm(until)}.")
+        out["same_energy_kwh"] = low["car_kwh"]
+        out["advice"] = (f"About {low['car_kwh']} kWh (~{low['km']} km) to spare tonight, whichever setting. "
+                         f"At {low['amps']} A stop by {low['stop_by']} — set the car's charging timer "
+                         f"to end then, or unplug.")
     if amps_now and amps_now in opts:
         cur = opts[amps_now]
         out["now"] = cur
@@ -276,7 +311,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
             # when the battery would hit its reserve if left on at this rate
             t, left = now, avail
             while left > 0 and t < until + timedelta(hours=12):
-                kw = (normal_kw(base, t) or 0.6) + ev_kw(amps_now, config) / EV_EFFICIENCY
+                kw = (_kw_at(base, t) + ev_kw(amps_now, config)) / INVERTER_EFF
                 left -= kw * 5 / 60
                 t += timedelta(minutes=5)
             out["runs_out"] = _hhmm(t)

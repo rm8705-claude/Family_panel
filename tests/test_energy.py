@@ -42,7 +42,11 @@ def test_car_spotted_at_8_amps_and_the_plan():
     assert 5.5 <= p["house_kwh"] <= 6.0                   # 9.5 h at 0.6 kW
     by = {o["amps"]: o for o in p["options"]}
     assert not by[8]["all_night"] and by[8]["stop_by"]
-    assert p["suggest"] == 6 and "until" in p["advice"]
+    assert p["suggest"] == 6 and "stop by" in p["advice"] and "charging timer" in p["advice"]
+    # the car gets the same energy whichever setting; only the stop time moves
+    kwhs = [o["car_kwh"] for o in p["options"]]
+    assert max(kwhs) - min(kwhs) < 0.2 and p["same_energy_kwh"] == by[6]["car_kwh"]
+    assert by[6]["stop_by"] > by[10]["stop_by"]
     assert p["runs_out"] < "06:30" or p["runs_out"] > "12:00"   # runs low before solar
     assert "unplug at the car" in p["switch"]
 
@@ -149,4 +153,44 @@ def test_backfill_derives_load_when_there_is_no_load_sensor():
     energy.backfill({}, tile, now, fetch)
     row = db.connect().execute("SELECT load_w FROM energy_samples WHERE ts=?", (db.to_utc_iso(h),)).fetchone()
     assert row["load_w"] == 800                             # battery discharging 800 W into the house
+    db.set_json_setting(energy.BACKFILL_KEY, None)
+
+
+
+def test_a_car_ramping_up_over_two_samples_is_still_a_car():
+    t = datetime(2026, 12, 4, 20, 0, tzinfo=db.LOCAL_TZ)
+    loads = [0.6, 0.6, 1.5, 2.5] + [2.5] * 8 + [0.6]          # +0.9 then +1.0 = 8 A in two steps
+    rows = [{"ts": db.to_utc_iso(t + timedelta(minutes=5 * i)), "load_w": kw * 1000}
+            for i, kw in enumerate(loads)]
+    assert len(energy.ev_stretches(rows, CFG)) >= 9
+
+
+def test_afternoon_figures_flagged_while_solar_still_charging():
+    now = datetime(2026, 12, 4, 15, 0, tzinfo=db.LOCAL_TZ)
+    seed(now)
+    assert energy.plan(CFG, 60, now, pv_w=4000, load_w=800)["solar_charging"] is True
+    assert energy.plan(CFG, 60, now.replace(hour=20), pv_w=0, load_w=800)["solar_charging"] is False
+
+
+def test_free_window_today_or_tomorrow():
+    early = datetime(2026, 12, 4, 2, 0, tzinfo=db.LOCAL_TZ)
+    seed(early, night_kw=1.5)
+    assert "today" in energy.plan(CFG, 20, early)["advice"]
+
+
+def test_stale_home_assistant_states_are_not_recorded(monkeypatch):
+    import ha
+    import jobs
+    tile = {"type": "solar", "load_power": "sensor.load", "battery_level": "sensor.soc"}
+    db.set_json_setting(energy.BACKFILL_KEY, {"done": True})
+    old = (datetime.now(db.UTC) - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    monkeypatch.setattr(ha, "cached_states", lambda: {"at": old, "states": {
+        "sensor.load": {"state": "700"}, "sensor.soc": {"state": "60"}}})
+    jobs.sample_energy({"ha_tiles": [tile]})
+    assert db.connect().execute("SELECT COUNT(*) AS n FROM energy_samples").fetchone()["n"] == 0
+    fresh = datetime.now(db.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    monkeypatch.setattr(ha, "cached_states", lambda: {"at": fresh, "states": {
+        "sensor.load": {"state": "700"}, "sensor.soc": {"state": "60"}}})
+    jobs.sample_energy({"ha_tiles": [tile]})
+    assert db.connect().execute("SELECT COUNT(*) AS n FROM energy_samples").fetchone()["n"] == 1
     db.set_json_setting(energy.BACKFILL_KEY, None)

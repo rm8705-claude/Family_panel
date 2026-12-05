@@ -4537,16 +4537,20 @@
         '<span class="ev-a mono">' + o.amps + ' A</span>' +
         '<span class="ev-kw mono">' + o.kw.toFixed(1) + ' kW</span>' +
         '<span class="ev-t">' + esc(evOptionText(o)) + '</span>' +
-        '<span class="ev-km mono">' + (o.km ? '~' + o.km + ' km' : '') + '</span></div>';
+        '<span class="ev-km mono">' + (o.car_kwh ? o.car_kwh + ' kWh · ~' + o.km + ' km' : '') + '</span></div>';
     }).join('');
     return '<div class="ev-plan"><div class="pf-title">EV charging tonight</div>' +
       (e.detected ? '<p class="ev-seen">The car looks to be charging at about <b>' + e.amps_now + ' A</b>' +
         (e.runs_out ? ' — at this rate the battery reaches its reserve about <b>' + esc(fmtTime(e.runs_out)) + '</b>.' : '.') +
         '</p>' : '') +
+      (e.solar_charging ? '<p class="ev-seen">Solar is still filling the battery — these are tonight’s ' +
+        '<b>least</b> figures; check again after sunset.</p>' : '') +
       '<p class="ev-sum">Battery <b>' + Math.round(e.soc) + '%</b> · ' + e.available_kwh + ' kWh above the ' +
       e.reserve_pct + '% reserve · the house needs ~' + e.house_kwh + ' kWh until solar takes over at <b>' +
       esc(fmtTime(e.until)) + '</b> · <b>' + Math.max(0, e.spare_kwh) + ' kWh</b> to spare.</p>' +
       '<div class="ev-rows">' + rows + '</div>' +
+      (e.same_energy_kwh ? '<p class="muted2 ev-learn">The car gets the same energy at any setting — the ' +
+        'setting only decides how late charging can run.</p>' : '') +
       '<p class="ev-adv">' + esc(e.advice || '') + '</p>' +
       (e.switch ? '<p class="ev-switch">' + esc(e.switch) + '</p>' : '') +
       '<p class="muted2 ev-learn">The charger takes a new current only before the car end is plugged in.</p>' +
@@ -4589,7 +4593,8 @@
     if (!host) return;
     var e = D.ev;
     if (!e || !e.detected || e.available_kwh == null) { host.hidden = true; return; }
-    var cur = e.now || {};
+    var cur = e.now;
+    if (!cur) { host.hidden = true; return; }      // a step the planner doesn't know
     var ok = cur.all_night;
     host.className = 'sv-ev' + (ok ? ' is-ok' : ' is-warn');
     host.innerHTML = '<span class="ev-k">EV charging · ~' + e.amps_now + ' A · battery ' + Math.round(e.soc) + '%</span>' +
@@ -8708,6 +8713,7 @@
         loadTripsNext();
         loadFuel().then(renderPoll);
         loadRadar();
+        loadEv();
         return Promise.all([loadAgenda(), loadChores(), loadWeather(), loadHa(),
           loadPhotos(), loadSports()]);
       })

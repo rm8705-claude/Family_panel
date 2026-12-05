@@ -6,7 +6,7 @@ db.mark_sync so /api/status always reflects reality. Logs go to stdout
 previous cache — the panel keeps rendering stale data offline.
 """
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import requests
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -231,7 +231,16 @@ def sample_energy(config: dict) -> None:
             except Exception as e:
                 log.warning("energy back-fill failed (tries again in 6 h): %s", e)
                 db.mark_sync("energy", False, f"back-fill: {str(e)[:180]}")
-        a = ha.solar_shape(tile, (ha.cached_states() or {}).get("states", {})).get("attrs") or {}
+        cached = ha.cached_states() or {}
+        # Home Assistant offline: the cache is the last thing it said, and
+        # recording that every 5 minutes would teach a flat, false "normal".
+        try:
+            age = (datetime.now(db.UTC) - db.parse_utc(cached.get("at"))).total_seconds()
+        except Exception:
+            age = None
+        if age is None or age > 120:
+            return
+        a = ha.solar_shape(tile, cached.get("states", {})).get("attrs") or {}
         if a.get("load_w") is None and a.get("battery_pct") is None:
             return
         energy.record({"load_w": a.get("load_w"), "pv_w": a.get("pv_w"),
