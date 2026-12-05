@@ -4507,6 +4507,75 @@
       '<div class="s" id="pfS_' + k + '">—</div></div>';
   }
 
+  /* ---- EV charging from the home battery (energy.py) ----
+     The charger is a plain one-button portable, invisible to Home
+     Assistant, so the car is inferred from the house load against its
+     usual level for that half-hour, and everything here is advice. */
+  function loadEv() {
+    return GET('/api/energy/ev').then(function (d) {
+      D.ev = d && d.available ? d : null;
+      paintEvPlan();
+      if (SV && SV.on) paintEvCard();
+    }, function () { /* keep the last answer */ });
+  }
+
+  function evOptionText(o) {
+    if (o.all_night) return 'all night ✓';
+    if (!o.hours) return 'not tonight';
+    return 'until ' + fmtTime(o.stop_by) + ' (' + o.hours + ' h)';
+  }
+
+  function evPlanHtml() {
+    var e = D.ev;
+    if (!e) return '';
+    if (e.available_kwh == null) return '<div class="ev-plan"><div class="pf-title">EV charging</div>' +
+      '<p class="muted">' + esc(e.advice || 'No battery figures yet.') + '</p></div>';
+    var rows = (e.options || []).map(function (o) {
+      var on = e.detected && e.amps_now === o.amps;
+      return '<div class="ev-row' + (o.all_night ? ' is-ok' : '') + (on ? ' is-now' : '') +
+        (e.suggest === o.amps ? ' is-best' : '') + '">' +
+        '<span class="ev-a mono">' + o.amps + ' A</span>' +
+        '<span class="ev-kw mono">' + o.kw.toFixed(1) + ' kW</span>' +
+        '<span class="ev-t">' + esc(evOptionText(o)) + '</span>' +
+        '<span class="ev-km mono">' + (o.km ? '~' + o.km + ' km' : '') + '</span></div>';
+    }).join('');
+    return '<div class="ev-plan"><div class="pf-title">EV charging tonight</div>' +
+      (e.detected ? '<p class="ev-seen">The car looks to be charging at about <b>' + e.amps_now + ' A</b>' +
+        (e.runs_out ? ' — at this rate the battery reaches its reserve about <b>' + esc(fmtTime(e.runs_out)) + '</b>.' : '.') +
+        '</p>' : '') +
+      '<p class="ev-sum">Battery <b>' + Math.round(e.soc) + '%</b> · ' + e.available_kwh + ' kWh above the ' +
+      e.reserve_pct + '% reserve · the house needs ~' + e.house_kwh + ' kWh until solar takes over at <b>' +
+      esc(fmtTime(e.until)) + '</b> · <b>' + Math.max(0, e.spare_kwh) + ' kWh</b> to spare.</p>' +
+      '<div class="ev-rows">' + rows + '</div>' +
+      '<p class="ev-adv">' + esc(e.advice || '') + '</p>' +
+      (e.switch ? '<p class="ev-switch">' + esc(e.switch) + '</p>' : '') +
+      '<p class="muted2 ev-learn">The charger takes a new current only before the car end is plugged in.</p>' +
+      (e.days_learned < 14 ? '<p class="muted2 ev-learn">Still learning your usual overnight use (' + e.days_learned +
+        ' day' + (e.days_learned === 1 ? '' : 's') + ' so far) — the figures firm up over a fortnight.</p>' : '') +
+      '</div>';
+  }
+
+  function paintEvPlan() {
+    var host = byId('evPlan');
+    if (host) host.innerHTML = evPlanHtml();
+  }
+
+  /* on the screensaver, only while the car looks to be charging */
+  function paintEvCard() {
+    var host = byId('svEv');
+    if (!host) return;
+    var e = D.ev;
+    if (!e || !e.detected || e.available_kwh == null) { host.hidden = true; return; }
+    var cur = e.now || {};
+    var ok = cur.all_night;
+    host.className = 'sv-ev' + (ok ? ' is-ok' : ' is-warn');
+    host.innerHTML = '<span class="ev-k">EV charging · ~' + e.amps_now + ' A · battery ' + Math.round(e.soc) + '%</span>' +
+      '<span class="ev-big">' + (ok ? 'Lasts until ' + esc(fmtTime(e.until)) + ' ✓'
+        : (e.runs_out ? 'Battery runs low ~' + esc(fmtTime(e.runs_out)) : 'Battery won’t last the night')) + '</span>' +
+      '<span class="ev-sub">' + esc(e.switch || e.advice || '') + '</span>';
+    host.hidden = false;
+  }
+
   function solarSheetHtml(t) {
     return '<button class="close-x pf-close" data-act="close-sheet" aria-label="Close">' + ICON.close + '</button>' +
       '<div class="pf-diagram">' + pfSvg() + '</div>' +
@@ -4516,7 +4585,8 @@
       pfFig('pv', 'Solar now') + pfFig('home', 'The house') +
       pfFig('bat', 'Battery') + pfFig('grid', 'Grid') +
       '</div>' +
-      '<p class="pf-note" id="pfNote"></p></div>';
+      '<p class="pf-note" id="pfNote"></p></div>' +
+      '<div class="ev-host" id="evPlan">' + evPlanHtml() + '</div>';
   }
 
   /* Where the house's power is coming from, in words. */
@@ -4625,6 +4695,7 @@
       solarSheetHtml(t) + '</div>', { raw: true, centre: true });
     state.solar = true;
     paintSolar();
+    loadEv();
   }
 
   /* --------------------------------------------------------------- day view */
@@ -8236,6 +8307,7 @@
     var host = byId('svNext');
     paintTripMaps();
     paintRadar();
+    paintEvCard();
     var trip = dueTrip();
     if (trip) {
       host.className = 'sv-next is-on is-trip' + (leaveIn(trip) <= 5 ? ' is-urgent' : '');
@@ -8350,6 +8422,8 @@
     SV.on = false;
     paintTripMaps();            // the map comes off with the frame
     paintRadar();
+    var evc = byId('svEv');
+    if (evc) evc.hidden = true;
     /* Renders and camera refreshes were paused behind the frame — one pass
        now, so the wall is current by the time the fade finishes. */
     renderSoon();
@@ -8676,6 +8750,7 @@
     setInterval(function () { solo('poll:alerts', loadAlerts); }, 120000);
     setInterval(function () { solo('poll:trips', loadTripsNext); }, 120000);
     setInterval(function () { solo('poll:radar', loadRadar); }, 120000);
+    setInterval(function () { if (solarTile()) solo('poll:ev', loadEv); }, 120000);
     setInterval(function () { if (!mapKeyKnown()) solo('poll:mapcfg', loadMapConfig); }, 300000);
     /* the idle check runs on its own short beat — the 30 s tick would blur
        the moment the frame appears, and a sheet closing has to release it
@@ -10088,6 +10163,15 @@
           { name: 'Example Servo Nundah', brand: 'Independent', address: '3 Demo Ave', postcode: '4012', price: 179.5, km: 4.0 }] };
     }
     if (path === '/api/radar') return { show: false, frames: [] };
+    if (path === '/api/energy/ev') {
+      return { available: true, detected: true, amps_now: 8, soc: 64, available_kwh: 16.2, house_kwh: 9.8,
+        spare_kwh: 6.4, reserve_pct: 10, until: '06:50', days_learned: 5, suggest: 6, runs_out: '04:40',
+        now: { amps: 8, kw: 1.84, hours: 3.1, all_night: false, stop_by: '01:20', km: 37 },
+        options: [{ amps: 6, kw: 1.38, hours: 4.2, all_night: false, stop_by: '02:30', km: 38 },
+                  { amps: 8, kw: 1.84, hours: 3.1, all_night: false, stop_by: '01:20', km: 37 },
+                  { amps: 10, kw: 2.3, hours: 2.5, all_night: false, stop_by: '00:45', km: 37 }],
+        advice: 'Charge at 6 A until 02:30, then unplug — that keeps the battery going until 06:50.' };
+    }
     if (path === '/api/alerts') {
       return { items: [{ id: 'IDQ20885', title: 'Severe Thunderstorm Warning for Brisbane and parts of Moreton Bay',
         short: 'Severe Thunderstorm Warning', severity: 'major', issued: new Date().toISOString(),

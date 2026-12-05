@@ -211,6 +211,25 @@ def announce_leave(config: dict) -> None:
         db.mark_sync("announce", False, str(e)[:200])
 
 
+def sample_energy(config: dict) -> None:
+    """Every 5 minutes: the Sungrow's house load, PV, battery and charge
+    level, for the EV charging planner (energy.py). Read from the states the
+    HA poll already holds — no extra calls to Home Assistant."""
+    import energy
+    import ha
+    try:
+        tile = next((t for t in config.get("ha_tiles", []) or [] if t.get("type") == "solar"), None)
+        if not tile:
+            return
+        a = ha.solar_shape(tile, (ha.cached_states() or {}).get("states", {})).get("attrs") or {}
+        if a.get("load_w") is None and a.get("battery_pct") is None:
+            return
+        energy.record({"load_w": a.get("load_w"), "pv_w": a.get("pv_w"),
+                       "battery_w": a.get("battery_w"), "soc": a.get("battery_pct")})
+    except Exception as e:
+        log.warning("energy sample failed: %s", e)
+
+
 def poll_ha(config: dict) -> None:
     import ha
     try:
@@ -283,6 +302,8 @@ def start(config: dict) -> BackgroundScheduler:
         add("radar", fetch_radar, mins.get("radar", 10))
     # "Time to leave" on the Sonos — checked every minute.
     add("announce", announce_leave, 1)
+    # House energy every 5 minutes, for the EV charging planner.
+    add("energy", sample_energy, 5)
     add("ha", poll_ha, mins.get("ha", 0.25))
     # photos change rarely; 6-hourly keeps a shared album fresh same-day
     # without hammering Google's share pages

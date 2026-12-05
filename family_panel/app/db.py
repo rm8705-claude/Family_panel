@@ -89,6 +89,11 @@ CREATE TABLE IF NOT EXISTS meal_plan(
 
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 
+-- five-minute house energy samples, for the EV charging planner (energy.py)
+CREATE TABLE IF NOT EXISTS energy_samples(
+    ts TEXT PRIMARY KEY,                       -- UTC ISO, on the 5-minute mark
+    load_w REAL, pv_w REAL, battery_w REAL, soc REAL);
+
 CREATE INDEX IF NOT EXISTS idx_ics_start ON ics_cache(start_utc);
 CREATE INDEX IF NOT EXISTS idx_local_start ON events_local(start_utc);
 CREATE INDEX IF NOT EXISTS idx_items_list ON list_items(list_id);

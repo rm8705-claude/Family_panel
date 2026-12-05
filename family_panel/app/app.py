@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import db
 from config import BASE_DIR, load_config, env
 
-APP_VERSION = "0.48.0"
+APP_VERSION = "0.49.0"
 
 CONFIG = load_config()
 db.init_db(CONFIG)
@@ -1011,6 +1011,29 @@ def api_radar_img(name):
     # frames never change once published; layers rarely
     resp.headers["Cache-Control"] = "public, max-age=86400"
     return resp
+
+
+@app.get("/api/energy/ev")
+def api_energy_ev():
+    """EV charging from the home battery: is the car on (inferred from the
+    load), will the battery last until solar takes over, and at 6 / 8 / 10 A
+    how long the car can charge. Advice only."""
+    import energy
+    import ha
+    import weather
+    tile = next((t for t in CONFIG.get("ha_tiles", []) or [] if t.get("type") == "solar"), None)
+    if not tile:
+        return jsonify({"available": False})
+    attrs = ha.solar_shape(tile, (ha.cached_states() or {}).get("states", {})).get("attrs") or {}
+    w = weather.latest() or {}
+    daily = w.get("daily") or []
+    sunrise = (daily[1] if len(daily) > 1 else (daily[0] if daily else {})).get("sunrise")
+    try:
+        amps = int(request.args["amps"]) if request.args.get("amps") else None
+    except ValueError:
+        amps = None
+    return jsonify({"available": True, **energy.plan(CONFIG, attrs.get("battery_pct"),
+                                                     sunrise=sunrise, amps_now=amps)})
 
 
 @app.get("/api/trips")
