@@ -4609,8 +4609,8 @@
     if (e && e.available_kwh != null) {
       if (e.free_now) line = 'Free power until ' + fmtTime(e.free_until);
       else if (e.solar_now) line = 'Running on solar';
-      else if (e.spare_kwh != null && e.spare_kwh <= 0.3) line = 'Lasts until ' + fmtTime(e.until) + ' · nothing spare';
-      else line = 'Lasts until ' + fmtTime(e.until) + ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare';
+      else if (e.spare_kwh != null && e.spare_kwh <= 0.3) line = 'Covers the house until ' + fmtTime(e.until) + ' · nothing spare';
+      else line = 'Covers the house until ' + fmtTime(e.until) + ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare';
     }
     var grid = f.exporting ? 'out ' + kw(f.grid) : (f.importing ? 'in ' + kw(-f.grid) : '0');
     return { f: f, line: line, grid: grid };
@@ -4680,11 +4680,14 @@
                sub: e.surplus.spare_kw.toFixed(1) + ' kW going to the grid — plug in at ' + e.surplus.amps + ' A' };
     }
     if (!e.detected || e.available_kwh == null) return null;
-    var head = 'EV charging · ~' + e.amps_now + ' A · battery ' + Math.round(e.soc) + '%';
+    /* the battery % lives in the power line beside the clock — once */
+    var head = 'EV charging · ~' + e.amps_now + ' A';
+    var swap = e.switch ? 'Switch to ' + e.suggest + ' A — unplug, press, plug in' : '';
     if (e.free_now) {
-      return { cls: 'is-ok', k: head, big: 'Free power until ' + fmtTime(e.free_until), sub: e.switch || e.advice || '' };
+      return { cls: 'is-ok', k: head, big: 'Free power until ' + fmtTime(e.free_until),
+               sub: e.switch ? 'Set ' + e.suggest + ' A — unplug, press, plug in' : '' };
     }
-    if (e.solar_now) return { cls: 'is-ok', k: head, big: 'Running on solar', sub: e.advice || '' };
+    if (e.solar_now) return { cls: 'is-ok', k: head, big: 'Running on solar', sub: '' };
     var cur = e.now;
     if (!cur) return null;                       // a step the planner doesn't know
     if (cur.all_night) {
@@ -4697,7 +4700,7 @@
     }
     return { cls: 'is-warn', k: head,
              big: cur.stop_by ? 'Stop charging by ' + fmtTime(cur.stop_by) : 'Unplug — not enough battery',
-             sub: e.switch || e.advice || '', sub2: e.caution_short || '' };
+             sub: swap, sub2: e.caution_short || '' };
   }
 
   function evCardHtml(c) {
