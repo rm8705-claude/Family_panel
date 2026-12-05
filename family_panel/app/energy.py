@@ -899,11 +899,115 @@ def _car_usable(config: dict) -> float:
         return 65.0
 
 
-def _rate_c(config: dict) -> float:
+# Grid prices by time of day (an OVO plan on the Energex network, from the
+# bill): peak and off-peak hours as set, the free window at 0, and every
+# other hour "shoulder". Bills list the unit prices before GST.
+TARIFF = (("peak", "tariff_peak", "16:00-21:00", "peak_c_per_kwh", 35.574),
+          ("off-peak", "tariff_offpeak", "09:00-16:00", "offpeak_c_per_kwh", 38.9235))
+SHOULDER_C = 49.0875             # import_c_per_kwh: every hour not named
+DEMAND_C = 25.3151               # c per kW per day, on the month's highest peak-hours draw
+GST = 1.10
+
+
+def _num(config: dict, key: str, default: float) -> float:
     try:
-        return max(0.0, float(config.get("import_c_per_kwh") or 45))
+        v = config.get(key)
+        return max(0.0, float(default if v is None or v == "" else v))
     except (TypeError, ValueError):
-        return 45.0
+        return default
+
+
+def _gst(config: dict) -> float:
+    return GST if config.get("tariff_add_gst", True) else 1.0
+
+
+def _rate_c(config: dict) -> float:
+    """The shoulder (any other hour) price, GST in."""
+    return round(_num(config, "import_c_per_kwh", SHOULDER_C) * _gst(config), 2)
+
+
+def _tariff(config: dict) -> list[tuple[str, str, float]]:
+    """[(name, "HH:MM-HH:MM", c a kWh with GST)], free window first."""
+    g = _gst(config)
+    out = [("free", str(config.get("free_window") or "11:00-14:00"), 0.0)]
+    for name, wkey, wdef, ckey, cdef in TARIFF:
+        out.append((name, str(config.get(wkey) or wdef), round(_num(config, ckey, cdef) * g, 2)))
+    return out
+
+
+def _wrap_in(t: datetime, window: str) -> bool:
+    """Inside an HH:MM-HH:MM window, which may run past midnight."""
+    try:
+        a, b = window.split("-")
+        a = int(a.split(":")[0]) * 60 + int(a.split(":")[1])
+        b = int(b.split(":")[0]) * 60 + int(b.split(":")[1])
+    except (ValueError, IndexError):
+        return False
+    n = t.hour * 60 + t.minute
+    return a <= n < b if a <= b else (n >= a or n < b)
+
+
+def tariff_band(config: dict, t: datetime) -> tuple[str, float]:
+    for name, win, c in _tariff(config):
+        if _wrap_in(t, win):
+            return name, c
+    return "shoulder", _rate_c(config)
+
+
+def _bands_ahead(config: dict, now: datetime, hours: int = 24) -> list[dict]:
+    """The price now and each change over the next day."""
+    t = now.replace(second=0, microsecond=0)
+    t -= timedelta(minutes=t.minute % 5)
+    out, end = [], now + timedelta(hours=hours)
+    while t < end:
+        name, c = tariff_band(config, t)
+        if not out or out[-1]["band"] != name:
+            if out:
+                out[-1]["until"] = _hhmm(t)
+            out.append({"band": name, "c": c, "from": _hhmm(max(t, now))})
+        t += timedelta(minutes=5)
+    return out
+
+
+def _fill_cost(config: dict, now: datetime, kwh: float, kw: float, battery_kwh: float) -> dict:
+    """Charge kwh at kw from now with no sun: the free window costs nothing,
+    the house battery's share goes next, the rest is bought at the price of
+    the hour it's drawn. Whether any of it lands in peak hours (the demand
+    charge) comes out too."""
+    dt = 5 / 60
+    left, bat, t = kwh, battery_kwh, now
+    per: dict[str, dict] = {}
+    peak_kw = 0.0
+    for _ in range(int(7 * 24 / dt)):
+        if left <= 1e-6:
+            break
+        e = min(left, kw * dt)
+        band, c = tariff_band(config, t)
+        if band != "free" and bat > 1e-6:
+            take = min(e, bat)
+            bat -= take
+            per.setdefault("battery", {"kwh": 0.0, "cost": 0.0, "c": 0.0})["kwh"] += take
+            e_grid = e - take
+        else:
+            e_grid = e
+        if e_grid > 1e-6:
+            b = per.setdefault(band, {"kwh": 0.0, "cost": 0.0, "c": c})
+            b["kwh"] += e_grid
+            b["cost"] += e_grid * c / 100
+            if band == "peak":
+                peak_kw = kw
+        left -= e
+        t += timedelta(hours=dt)
+    order = ["battery", "free", "off-peak", "shoulder", "peak"]
+    parts = [{"band": k, "kwh": round(per[k]["kwh"], 1), "c": per[k]["c"],
+              "cost": round(per[k]["cost"], 2)} for k in order if k in per and per[k]["kwh"] >= 0.05]
+    grid = sum(v["kwh"] for k, v in per.items() if k not in ("battery", "free"))
+    demand = round(peak_kw * _num(config, "demand_c_per_kw_day", DEMAND_C) * _gst(config) * 30 / 100, 2) \
+        if peak_kw else 0.0
+    return {"parts": parts, "grid_kwh": round(grid, 1),
+            "cost": round(sum(v["cost"] for v in per.values()), 2),
+            "done_at": _hhmm(t), "done_days": (t.date() - now.date()).days,
+            "demand_cost": demand}
 
 
 def car_state() -> dict:
@@ -989,16 +1093,23 @@ def car_info(config: dict, st: dict, now: datetime, battery_kwh: float) -> dict:
                   (int(a_.split(":")[0]) * 60 + int(a_.split(":")[1]))) / 60
     except (ValueError, IndexError):
         free_h = 3.0
+    kw = ev_kw(int(st["amps"]) if st.get("plugged") and st.get("amps") else max(amps), config)
     free_day = max(0.0, free_h) * ev_kw(max(amps), config)
     rest = max(0.0, to_full - bat)
+    cloud = _fill_cost(config, now, to_full, kw, bat)
+    allgrid = _fill_cost(config, now, to_full, kw, 0.0)
+    band, c_now = tariff_band(config, now)
     out.update(to_full_kwh=round(to_full, 1),
                hours_full={str(a): round(to_full / ev_kw(a, config), 1) for a in amps},
                battery_kwh=round(bat, 1),
                battery_pct=round(bat * CHG_EFF / usable * 100),
                free_day_kwh=round(free_day, 1),
                free_days=round(rest / free_day, 1) if free_day else None,
-               import_kwh=round(rest, 1), import_cost=round(rest * rate / 100, 2),
-               full_cost=round(to_full * rate / 100, 2))
+               kw=round(kw, 2),
+               import_kwh=cloud["grid_kwh"], import_cost=cloud["cost"], cloud=cloud,
+               full_cost=allgrid["cost"], all_grid=allgrid,
+               band_now=band, c_now=c_now, bands=_bands_ahead(config, now),
+               demand_c=round(_num(config, "demand_c_per_kw_day", DEMAND_C) * _gst(config), 2))
     return out
 
 

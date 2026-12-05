@@ -785,14 +785,42 @@ def test_plugged_in_clears_itself_after_a_day():
 
 def test_filling_the_car_how_long_and_what_the_grid_share_costs():
     now = datetime(2026, 12, 5, 21, 0, tzinfo=db.LOCAL_TZ)
-    cfg = {**CFG, "car_battery_kwh": 65, "import_c_per_kwh": 45}
+    cfg = {**CFG, "car_battery_kwh": 65, "import_c_per_kwh": 45, "tariff_add_gst": False,
+           "peak_c_per_kwh": 45, "offpeak_c_per_kwh": 45}     # one flat price
     info = energy.car_info(cfg, {"soc": 50}, now, battery_kwh=6.0)
     assert info["to_full_kwh"] == 36.9                   # 32.5 kWh into the car / 0.88
     assert info["hours_full"]["10"] == 15.4 and info["hours_full"]["6"] == 25.6
-    assert info["battery_kwh"] == 6.0 and info["import_kwh"] == 30.9
-    assert info["import_cost"] == 13.92                  # 30.93 kWh x 45c
-    assert info["full_cost"] == 16.62
+    assert info["battery_kwh"] == 6.0
     assert info["free_day_kwh"] == 7.2 and info["free_days"] == 4.3
+    # no sun: battery first, the free window costs nothing, the rest at 45c
+    parts = {p["band"]: p for p in info["cloud"]["parts"]}
+    assert parts["battery"]["kwh"] == 6.0 and parts["free"]["cost"] == 0
+    assert abs(info["import_cost"] - info["import_kwh"] * 0.45) < 0.05
+    assert info["import_kwh"] < 36.9 - 6.0               # the free window took some
+    assert info["full_cost"] > info["import_cost"]
+
+
+def test_grid_charging_is_priced_by_the_hour_it_happens():
+    cfg = {**CFG, "car_battery_kwh": 65}                 # the bill's prices, GST added
+    assert energy.tariff_band(cfg, datetime(2026, 12, 5, 17, 0, tzinfo=db.LOCAL_TZ)) == ("peak", 39.13)
+    assert energy.tariff_band(cfg, datetime(2026, 12, 5, 10, 0, tzinfo=db.LOCAL_TZ)) == ("off-peak", 42.82)
+    assert energy.tariff_band(cfg, datetime(2026, 12, 5, 12, 0, tzinfo=db.LOCAL_TZ)) == ("free", 0.0)
+    assert energy.tariff_band(cfg, datetime(2026, 12, 5, 23, 0, tzinfo=db.LOCAL_TZ)) == ("shoulder", 54.0)
+    assert energy.tariff_band({**cfg, "tariff_peak": "22:00-02:00"},
+                              datetime(2026, 12, 5, 1, 0, tzinfo=db.LOCAL_TZ))[0] == "peak"
+    # plugged in at 3 pm, no battery to spare: an hour off-peak, five peak, then shoulder
+    now = datetime(2026, 12, 5, 15, 0, tzinfo=db.LOCAL_TZ)
+    info = energy.car_info(cfg, {"soc": 50, "plugged": True, "amps": 10}, now, battery_kwh=0.0)
+    parts = {p["band"]: p for p in info["cloud"]["parts"]}
+    kw = energy.ev_kw(10, cfg)
+    assert parts["off-peak"]["kwh"] == round(kw, 1) and parts["peak"]["kwh"] == round(5 * kw, 1)
+    assert parts["shoulder"]["c"] == 54.0
+    assert info["cloud"]["demand_cost"] == round(kw * 27.85 * 30 / 100, 2)   # peak draw sets the demand
+    assert info["band_now"] == "off-peak" and info["bands"][1]["band"] == "peak"
+    # overnight start finishing before 4 pm: no demand hit
+    late = energy.car_info(cfg, {"soc": 80, "plugged": True, "amps": 10},
+                           datetime(2026, 12, 5, 22, 0, tzinfo=db.LOCAL_TZ), battery_kwh=0.0)
+    assert late["cloud"]["demand_cost"] == 0 and [p["band"] for p in late["cloud"]["parts"]] == ["shoulder"]
 
 
 def test_the_plan_carries_the_car_figures():

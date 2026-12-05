@@ -5,7 +5,7 @@
 # together whenever you ship a change (see the repo's `ship` skill).
 name: "Family Panel"
 description: "Self-hosted family wall calendar: shared calendar, chores, lists, meal planner and Home Assistant tiles."
-version: "0.59.0"
+version: "0.60.0"
 slug: "family_panel"
 url: "https://github.com/rm8705-claude/family_panel"
 arch:
@@ -249,7 +249,13 @@ options:
   # gross, ~65 usable) and what grid power costs outside the free window,
   # in cents a kWh — for "how much to fill it from the grid".
   car_battery_kwh: 65
-  import_c_per_kwh: 45
+  import_c_per_kwh: 49.0875
+  tariff_peak: "16:00-21:00"
+  peak_c_per_kwh: 35.574
+  tariff_offpeak: "09:00-16:00"
+  offpeak_c_per_kwh: 38.9235
+  demand_c_per_kw_day: 25.3151
+  tariff_add_gst: true
   music_assistant_url: ""
   music_assistant_token: ""
   llm_provider: "anthropic"
@@ -348,6 +354,12 @@ schema:
   ev_first_charge: "str?"
   car_battery_kwh: "float?"
   import_c_per_kwh: "float?"
+  tariff_peak: "str?"
+  peak_c_per_kwh: "float?"
+  tariff_offpeak: "str?"
+  offpeak_c_per_kwh: "float?"
+  demand_c_per_kw_day: "float?"
+  tariff_add_gst: "bool?"
   music_assistant_url: "str?"
   music_assistant_token: "password?"
   llm_provider: "list(anthropic|lmstudio)"

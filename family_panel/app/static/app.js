@@ -4600,11 +4600,16 @@
         ['Time', amps.slice().reverse().map(function (a) { return hf[a] != null ? hrsShort(hf[a]) + ' at ' + a + ' A' : ''; }).filter(Boolean).join(' · ')],
         ['House battery tonight', c.battery_kwh > 0 ? c.battery_kwh.toFixed(1) + ' kWh (~' + c.battery_pct + '% of the car)' : 'nothing spare'],
         ['Free window', 'up to ' + c.free_day_kwh.toFixed(1) + ' kWh a day' + (c.free_days ? ' — ~' + Math.ceil(c.free_days) + ' days for the rest' : '')],
-        ['If cloud comes over', c.import_kwh > 0 ? 'the rest from the grid: ' + c.import_kwh.toFixed(1) + ' kWh ≈ $' + c.import_cost.toFixed(2) : 'nothing from the grid'],
-        ['All from the grid', '$' + c.full_cost.toFixed(2) + ' at ' + c.rate_c + 'c a kWh']
+        ['If cloud comes over', carCloudTxt(c)],
+        ['All from the grid', '$' + c.full_cost.toFixed(2)],
+        ['Grid price', carBandsTxt(c)]
       ];
+      var cl = c.cloud || {};
+      if (cl.demand_cost > 0) rows.push(['Peak hours', 'still charging after ' + carPeakFrom(c) +
+        ' — the grid draw then sets the month\u2019s demand charge, up to ~$' + cl.demand_cost.toFixed(2) +
+        '. Unplug for 4–9 pm unless the battery or sun covers it.']);
       figs = '<div class="car-figs">' + rows.map(function (r) {
-        return '<div class="car-fig' + (r[0] === 'If cloud comes over' && c.import_kwh > 0 ? ' is-warn' : '') + '"><span class="car-k">' +
+        return '<div class="car-fig' + ((r[0] === 'If cloud comes over' && c.import_kwh > 0) || r[0] === 'Peak hours' ? ' is-warn' : '') + '"><span class="car-k">' +
           esc(r[0]) + '</span><span class="car-v">' + esc(r[1]) + '</span></div>';
       }).join('') + '</div>';
     } else {
@@ -4612,6 +4617,35 @@
     }
     var warn = carWarnLine(e);
     return seg + (warn ? '<p class="car-warn">' + esc(warn) + '</p>' : '') + slider + figs;
+  }
+
+  /* grid prices by time of day (energy.car_info: cloud.parts, bands) */
+  var BAND_TXT = { battery: 'house battery', free: 'free', 'off-peak': 'off-peak', shoulder: 'shoulder', peak: 'peak' };
+  function cents(c) { return (Math.round(c * 10) / 10).toString().replace(/\.0$/, '') + 'c'; }
+  function hm(s) { return s ? fmtTime(s) : ''; }
+  function carCloudTxt(c) {
+    var cl = c.cloud;
+    if (!cl) return c.import_kwh > 0 ? c.import_kwh.toFixed(1) + ' kWh from the grid ≈ $' + c.import_cost.toFixed(2) : 'nothing from the grid';
+    var bits = (cl.parts || []).map(function (p) {
+      return p.kwh.toFixed(1) + ' kWh ' + BAND_TXT[p.band] + (p.cost > 0 ? ' (' + cents(p.c) + ') $' + p.cost.toFixed(2) : '');
+    });
+    var head = cl.grid_kwh > 0 ? '≈ $' + cl.cost.toFixed(2) + ' from the grid' : 'nothing from the grid';
+    return head + (bits.length ? ' — ' + bits.join(' · ') : '') + ' · full ~' + hm(cl.done_at) + (cl.done_days ? (cl.done_days === 1 ? ' tomorrow' : ' in ' + cl.done_days + ' days') : '');
+  }
+  function carBandsTxt(c) {
+    var b = c.bands || [];
+    if (!b.length) return c.rate_c + 'c a kWh';
+    var now = b[0];
+    var s = 'now ' + BAND_TXT[now.band] + (now.c > 0 ? ' ' + cents(now.c) : '') + (now.until ? ' to ' + hm(now.until) : '');
+    var cheaper = b.slice(1).filter(function (x) { return x.c < now.c; })[0];
+    if (cheaper) s += ' · cheaper from ' + hm(cheaper.from) + ': ' + BAND_TXT[cheaper.band] + (cheaper.c > 0 ? ' ' + cents(cheaper.c) : '');
+    var free = b.filter(function (x) { return x.band === 'free'; })[0];
+    if (free && free !== cheaper && now.band !== 'free') s += ' · free ' + hm(free.from) + '–' + hm(free.until);
+    return s;
+  }
+  function carPeakFrom(c) {
+    var p = (c.bands || []).filter(function (x) { return x.band === 'peak'; })[0];
+    return p ? hm(p.from) : '4 pm';
   }
 
   /* daytime, car on: the cloud / rain heads-up in one line */
@@ -10428,8 +10462,15 @@
       out.hours_full = { 6: Math.round(full / 1.44 * 10) / 10, 8: Math.round(full / 1.92 * 10) / 10, 10: Math.round(full / 2.4 * 10) / 10 };
       out.battery_kwh = bat; out.battery_pct = Math.round(bat * 0.88 / 65 * 100);
       out.free_day_kwh = 7.2; out.free_days = Math.round(rest / 7.2 * 10) / 10;
-      out.import_kwh = Math.round(rest * 10) / 10; out.import_cost = Math.round(rest * 45) / 100;
-      out.full_cost = Math.round(full * 45) / 100;
+      out.import_kwh = Math.round((rest - 7.2) * 10) / 10; out.import_cost = Math.round((rest - 7.2) * 50) / 100;
+      out.full_cost = Math.round(full * 50) / 100;
+      out.cloud = { grid_kwh: out.import_kwh, cost: out.import_cost, done_at: '15:40', done_days: 1, demand_cost: 0,
+        parts: [{ band: 'battery', kwh: bat, c: 0, cost: 0 },
+          { band: 'shoulder', kwh: Math.round((rest - 7.2 - 4.8) * 10) / 10, c: 54, cost: Math.round((rest - 12) * 54) / 100 },
+          { band: 'off-peak', kwh: 4.8, c: 42.82, cost: 2.06 }, { band: 'free', kwh: 7.2, c: 0, cost: 0 }] };
+      out.bands = [{ band: 'shoulder', c: 54, from: '21:00', until: '09:00' }, { band: 'off-peak', c: 42.82, from: '09:00', until: '11:00' },
+        { band: 'free', c: 0, from: '11:00', until: '14:00' }, { band: 'off-peak', c: 42.82, from: '14:00', until: '16:00' }, { band: 'peak', c: 39.13, from: '16:00' }];
+      out.band_now = 'shoulder'; out.c_now = 54;
       return out;
     }
     if (path === '/api/energy/car') {
