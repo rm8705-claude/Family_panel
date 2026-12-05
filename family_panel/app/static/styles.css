@@ -1442,6 +1442,57 @@ ul, ol { list-style: none; }
 .sv-ev .ev-big { font-size: 2rem; font-weight: 700; line-height: 1.1; }
 .sv-ev .ev-sub { font-size: 1.0625rem; color: rgba(255, 255, 255, 0.85); }
 
+/* EV planner, compact: three numbers, three tiles, one line, chips */
+.evx-head { display: flex; flex-wrap: wrap; gap: 1.75rem; align-items: flex-end; margin: 0.5rem 0 0.875rem; }
+.evx-bat, .evx-stat { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.evx-big { font-size: 2rem; font-weight: 700; line-height: 1; }
+.evx-k { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.evx-bar { display: block; width: 8rem; height: 0.5rem; border-radius: 999px; background: var(--hair); overflow: hidden; }
+.evx-bar i { display: block; height: 100%; background: var(--ok); }
+.evx-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.5rem; }
+.evx-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-s);
+  background: var(--card);
+}
+.evx-tile.is-ok { border-color: var(--ok); }
+.evx-tile.is-best { box-shadow: inset 0 0 0 2px var(--ok); }
+.evx-tile.is-now .evx-a::after { content: " ●"; color: var(--hero); font-size: 0.75em; }
+.evx-a { font-size: 1.375rem; font-weight: 700; }
+.evx-t { font-size: 0.9375rem; font-weight: 600; }
+.evx-km { font-size: 0.8125rem; color: var(--ink-3); }
+.evx-adv { margin: 0.75rem 0 0.5rem; font-size: 1.125rem; font-weight: 700; }
+.evx-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.evx-chip {
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: var(--card-2);
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.evx-chip.is-ok { border-color: var(--ok); color: var(--ink); }
+.evx-chip.is-warn { border-color: #F5A524; color: var(--ink); }
+.evx-chip.is-bad { border-color: #E5484D; color: var(--ink); }
+.evx-chip.is-now { border-color: var(--hero); color: var(--ink); font-weight: 600; }
+
+/* battery and power on the screensaver, under the date */
+.sv-power { margin-top: 1rem; color: #FFFFFF; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55); }
+.sv-power[hidden] { display: none; }
+.svp-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.svp-bat { font-size: 1.75rem; font-weight: 700; }
+.svp-bar { display: block; width: 6rem; height: 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.svp-bar i { display: block; height: 100%; background: #5FB383; }
+.svp-figs { font-size: 1rem; color: rgba(255, 255, 255, 0.85); }
+.svp-line { margin-top: 0.25rem; font-size: 1.0625rem; color: rgba(255, 255, 255, 0.85); }
+.sleep-power { margin-top: 1.25rem; font-size: 1.125rem; color: #8A93A0; }
+.sleep-power[hidden] { display: none; }
+
 /* the rail's Traffic map key, under the countdown */
 .ra-map {
   display: inline-flex;
