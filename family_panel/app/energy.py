@@ -92,16 +92,67 @@ def _slot(dt: datetime) -> int:
 
 
 # ----------------------------------------------------------------- baseline
-def baseline(now: datetime, weeks: int = 8) -> dict:
-    """{(weekday, slot): kW} median house load, and {slot: kW} for any day."""
-    by_day, by_slot = {}, {}
-    for r in _rows(now - timedelta(weeks=weeks)):
-        if r["load_w"] is None:
+# The history the baseline learns from has the car in it, on whatever nights
+# it happened to be plugged in. A median copes with the odd night, but not
+# with a car that's on most Tuesdays — so charging stretches are found and
+# left out first. The charger has a clear fingerprint: the load jumps by
+# one of its steps within five minutes, stays up by about that much, and
+# later falls back. An oven or a kettle doesn't hold a step like that.
+STEP_TOL_KW = 0.35           # how close a jump must be to a charger step
+MIN_CHARGE_SAMPLES = 6       # half an hour at least
+
+
+def ev_stretches(rows: list, config: dict | None = None) -> set:
+    """The timestamps that belong to a car-charging stretch."""
+    steps = [ev_kw(a, config) for a in _cfg_amps(config or {})]
+    marked, i, n = set(), 1, len(rows)
+    while i < n:
+        a, b = rows[i - 1], rows[i]
+        if a["load_w"] is None or b["load_w"] is None:
+            i += 1
+            continue
+        if (_local(b["ts"]) - _local(a["ts"])) > timedelta(minutes=10):
+            i += 1
+            continue
+        jump = (b["load_w"] - a["load_w"]) / 1000
+        step = next((s for s in steps if abs(jump - s) <= STEP_TOL_KW), None)
+        if step is None:
+            i += 1
+            continue
+        floor = a["load_w"] / 1000 + step - 0.5      # still carrying the car
+        j, run = i, []
+        while j < n and rows[j]["load_w"] is not None and rows[j]["load_w"] / 1000 >= floor:
+            if j > i and (_local(rows[j]["ts"]) - _local(rows[j - 1]["ts"])) > timedelta(minutes=10):
+                break
+            run.append(rows[j]["ts"])
+            j += 1
+        if len(run) >= MIN_CHARGE_SAMPLES:
+            marked.update(run)
+            i = j
+        else:
+            i += 1
+    return marked
+
+
+def baseline(now: datetime, weeks: int = 8, config: dict | None = None) -> dict:
+    """{(weekday, slot): kW} median house load, and {slot: kW} for any day —
+    learned from car-free time only (see ev_stretches)."""
+    by_day, by_slot, day_dates = {}, {}, {}
+    rows = _rows(now - timedelta(weeks=weeks))
+    car = ev_stretches(rows, config)
+    # The last hour is what's being judged against "normal", so it can't be
+    # part of normal — a car on right now would otherwise look usual.
+    cutoff = db.to_utc_iso((now - timedelta(hours=1)).astimezone(db.UTC))
+    for r in rows:
+        if r["load_w"] is None or r["ts"] in car or r["ts"] >= cutoff:
             continue
         t = _local(r["ts"])
-        by_day.setdefault((t.weekday(), _slot(t)), []).append(r["load_w"] / 1000)
+        key = (t.weekday(), _slot(t))
+        by_day.setdefault(key, []).append(r["load_w"] / 1000)
+        day_dates.setdefault(key, set()).add(t.date())
         by_slot.setdefault(_slot(t), []).append(r["load_w"] / 1000)
-    return {"day": {k: median(v) for k, v in by_day.items() if len(v) >= 3},
+    # a weekday half-hour is trusted once it has been seen on two days or more
+    return {"day": {k: median(v) for k, v in by_day.items() if len(v) >= 3 and len(day_dates[k]) >= 2},
             "slot": {k: median(v) for k, v in by_slot.items() if v}}
 
 
@@ -170,7 +221,7 @@ def _hhmm(dt: datetime) -> str:
 def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: str | None = None,
          amps_now: int | None = None) -> dict:
     now = now or datetime.now(db.LOCAL_TZ)
-    base = baseline(now)
+    base = baseline(now, config=config)
     days = len({_local(r["ts"]).date() for r in _rows(now - timedelta(days=60))})
     seen = detect(config, base, now)
     if amps_now is None and seen:

@@ -77,3 +77,33 @@ def test_ev_endpoint_without_solar(client):
         assert client.get("/api/energy/ev").get_json() == {"available": False}
     finally:
         app_module.CONFIG["ha_tiles"] = old
+
+
+def test_learns_the_house_even_when_the_car_is_on_most_nights():
+    """Car at 8 A from 20:00 to 01:00 on 10 of the last 14 nights: the usual
+    load for those half-hours must still come out as the house alone."""
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    t = (now - timedelta(days=14)).replace(minute=0, second=0, microsecond=0)
+    car_nights = {(now - timedelta(days=d)).date() for d in range(1, 11)}
+    while t < now - timedelta(minutes=20):
+        evening = t.hour >= 20 and t.date() in car_nights
+        early = t.hour < 1 and (t - timedelta(days=1)).date() in car_nights
+        load = 600 + (1840 if evening or early else 0)
+        pv = 3000 if 6 * 60 + 30 <= t.hour * 60 + t.minute < 17 * 60 else 0
+        energy.record({"load_w": load, "pv_w": pv, "battery_w": 0, "soc": 70}, t)
+        t += timedelta(minutes=5)
+    for m in (15, 10, 5):
+        energy.record({"load_w": 600 + 1840, "pv_w": 0, "battery_w": 0, "soc": 70}, now - timedelta(minutes=m))
+    base = energy.baseline(now, config=CFG)
+    assert abs(energy.normal_kw(base, now.replace(hour=22, minute=0)) - 0.6) < 0.05
+    p = energy.plan(CFG, 70, now)
+    assert p["detected"] and p["amps_now"] == 8
+    assert 5.5 <= p["house_kwh"] <= 6.0
+
+
+def test_an_oven_is_not_a_car():
+    rows = []
+    t = datetime(2026, 12, 4, 17, 0, tzinfo=db.LOCAL_TZ)
+    for i, kw in enumerate([0.6, 0.6, 2.6, 2.6, 0.6, 0.6, 2.6, 0.6]):     # cycling element
+        rows.append({"ts": db.to_utc_iso(t + timedelta(minutes=5 * i)), "load_w": kw * 1000})
+    assert energy.ev_stretches(rows, CFG) == set()
