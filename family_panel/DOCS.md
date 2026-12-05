@@ -45,9 +45,8 @@ Everything else (`ha_tiles`, Magic Import, weather) can be added later.
 | `lmstudio_model` | The model name as loaded in LM Studio. |
 | `imap_host` / `imap_user` / `imap_app_password` | The dedicated inbox Magic Import polls for forwarded emails. Use a Gmail **App Password** (Google Account → Security → 2-Step Verification → App passwords) — not your normal Gmail password. |
 | `sync_minutes` | How often each background job runs, in minutes (`ha` accepts fractions, e.g. `0.25` = 15 seconds). Defaults are sensible; only change these if you know why. |
-| `photos.folder` | Local-folder source for the photo screensaver. Defaults to `/media/family_panel_photos` — this add-on maps Home Assistant's own `media` folder in read-only (see **Ports and data** below), so files dropped there via the Samba share's `media` folder are picked up automatically. |
-| `photos.shared_album_url` | A Google Photos **shared album** link (`https://photos.app.goo.gl/...`) — the recommended photo source; both parents can add photos to the album from their phones. Treat the link like a password: anyone who has it can view the album. Either `folder`, `shared_album_url`, or both can be set. See `deploy/SETUP.md`'s "Photos on the panel" section for the full walkthrough. |
-| `photos.interval_s` / `photos.idle_minutes` | Screensaver timing: how long each photo stays up, and how many touch-free minutes before it starts. |
+| `photos.folder` / `photos.shared_album_url` / `photos.interval_s` | No longer used — the screensaver is a plain black screen (clock, battery and power, leave-by, the car, what's playing). Left in the options so existing installs don't fail validation. |
+| `photos.idle_minutes` | How many touch-free minutes before the panel drops to the black screen (default 3). |
 
 ## Ports and data
 

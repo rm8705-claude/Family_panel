@@ -1131,7 +1131,6 @@ ul, ol { list-style: none; }
 .tmap { position: absolute; inset: 0; }
 .sv-map { position: absolute; inset: 0; display: none; background: #1c1e22; }
 .sv-map.has-map { display: block; }
-.saver.with-map .sv-layer { opacity: 0 !important; }
 .saver.with-map .sv-scrim {
   background: linear-gradient(to top, rgba(10, 11, 13, 0.78) 0%, rgba(10, 11, 13, 0) 45%);
 }
@@ -1390,9 +1389,9 @@ ul, ol { list-style: none; }
   text-align: left;
 }
 .sleep-ev.is-warn { border-left-color: #F2C14E; color: #E6E0C8; }
-.sleep-ev .ev-k { font-size: 0.875rem; letter-spacing: 0.08em; text-transform: uppercase; color: #8A93A0; }
-.sleep-ev .ev-big { font-size: 1.75rem; font-weight: 700; }
-.sleep-ev .ev-sub { font-size: 1rem; color: #8A93A0; }
+.sleep-ev .ev-k { font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; color: #8A93A0; }
+.sleep-ev .ev-big { font-size: 2.25rem; font-weight: 700; line-height: 1.15; }
+.sleep-ev .ev-sub { font-size: 1.25rem; color: #9AA3AF; }
 
 .sv-right { display: flex; flex-direction: column; align-items: flex-end; gap: 0.875rem; min-width: 0; }
 .sv-ev {
@@ -3907,12 +3906,11 @@ select.inp {
 }
 
 /* ---------------------------------------------------------- screensaver -- */
-/* The wall-display look: one full-bleed photograph, a soft scrim along the
-   bottom, and only the two things anybody wants from across a room — what
-   time it is and what is on next. No tiles, no navigation, no chrome. It sits
-   below the sleep overlay on purpose: at 9 pm the screen goes dark, photos or
-   not. Deliberately unthemed — a photograph brings its own palette and a
-   tinted frame around it just looks like a mistake. */
+/* The black screen the wall drops to when left alone: the clock, the
+   battery and power line, and the few cards worth reading from across a room
+   (leave-by, the car, what's playing). No photos, no tiles, no navigation.
+   It sits below the night sleep overlay on purpose. Deliberately unthemed —
+   always black, day or night. */
 
 .saver {
   position: fixed;
@@ -3924,33 +3922,6 @@ select.inp {
 }
 
 .saver[hidden] { display: none; }
-
-/* Two layers, one fading into the other. The outgoing layer keeps its image
-   until the fade finishes, so there is never a flash of the background. */
-.sv-layer {
-  position: absolute;
-  inset: 0;
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
-  opacity: 0;
-  transition: opacity 1.2s ease;
-  will-change: opacity, transform;
-}
-
-.sv-layer.is-on { opacity: 1; }
-
-/* A very slow drift — six percent over a whole slide. Enough that the wall
-   is alive, far too slow to read as an animation. Off entirely for anyone
-   who has asked the system for less motion. */
-@media (prefers-reduced-motion: no-preference) {
-  .sv-layer.is-on { animation: sv-drift linear forwards; }
-}
-
-@keyframes sv-drift {
-  from { transform: scale(1); }
-  to   { transform: scale(1.06); }
-}
 
 .sv-scrim {
   position: absolute;
@@ -4008,8 +3979,8 @@ select.inp {
   max-width: 40vw;
   padding: 0.875rem 1.25rem;
   border-radius: 999px;
-  /* No backdrop-filter. This chip sits on top of .sv-layer, which is scaling
-     and fading the whole time the frame is up, so a blur here made the tablet
+  /* No backdrop-filter. This chip used to sit on top of a scaling, fading
+     photo layer, so a blur here made the tablet
      re-filter a full-screen photograph every frame all night — the single most
      expensive thing the panel could be asked to do. A heavier ground reads the
      same against a photo and costs nothing. */

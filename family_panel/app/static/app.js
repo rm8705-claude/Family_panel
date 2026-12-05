@@ -777,6 +777,7 @@
     return GET('/api/ha/tiles').then(function (d) {
       applyHolds(d);
       markOnline(); D.ha = d; haFail = 0; renderSyncNote();
+      if (!byId('sleep').hidden) { paintSleepPower(); paintSleepEv(); }
       return d;
     }, function (err) {
       markOffline(err); haFail++; renderSyncNote();
@@ -4517,6 +4518,8 @@
       if (D.ev) D.ev._at = Date.now();
       paintEvPlan();
       if (SV && SV.on) { paintEvCard(); paintMusicCard(); }
+      /* the night screen too — otherwise it waits for the minute tick */
+      if (!byId('sleep').hidden) { paintSleepEv(); paintSleepPower(); }
     }, function () { /* keep the last answer */ });
   }
 
@@ -7782,6 +7785,7 @@
       D.traffic = (d && d.traffic) || null;
       D.tripsNextAt = Date.now();
       renderAlerts();
+      if (!byId('sleep').hidden) updateSleep();   // the leave-by card, now
     }, function () { /* keep what we had */ });
   }
 
@@ -8360,20 +8364,12 @@
   }
 
   /* ----------------------------------------------------------- screensaver - */
-  /* Leave the panel alone for a few minutes and it turns into a picture
-     frame: one photograph filling the screen, the time, and what is on next.
-     Nothing else — the moment it grows a tile it stops being a photograph on
-     a wall and goes back to being a computer.
-
-     Every image comes from the local cache the backend keeps (/api/photos),
-     so the panel still never reaches outside for a picture.
-
-     No photos configured yet — the common state before anyone has set up a
-     folder or a shared album — and it still triggers on the same idle timer,
-     just without a photo: the clock/date/next-up footer over .saver's own
-     dark ground. A wall panel gets basic idle relief before photos are
-     anything but optional; hooking up photos later replaces the plain
-     ground with the picture frame, nothing else changes.
+  /* Leave the panel alone for a few minutes and it goes to the black
+     screen: the time, the battery and power line, and the cards that matter
+     (leave-by, the car, what's playing). Black on purpose — no photo
+     slideshow; the household didn't want one, and a black screen is the
+     kindest thing to leave on a wall tablet. idle_minutes still comes from
+     the add-on's photos options (/api/photos), the one setting left there.
 
      It gives way to two things without argument: an open sheet (you were in
      the middle of something), and the sleep overlay (at 9 pm the wall goes
@@ -8381,21 +8377,13 @@
 
   var SV = {
     on: false,
-    idx: -1,
-    front: 'A',                 // which layer is currently showing
-    slideTimer: null,
     clockTimer: null,
     goingTimer: null,
     lastInput: Date.now()
   };
 
   function svCfg() {
-    var d = D.photos || {};
-    return {
-      photos: d.photos || [],
-      interval: Math.max(8, Number(d.interval_s) || 45) * 1000,
-      idleMs: svIdleMs(d)
-    };
+    return { idleMs: svIdleMs(D.photos || {}) };
   }
 
   /* ?idle=<seconds> shortens the wait — the only way to exercise the idle
@@ -8405,12 +8393,6 @@
     var forced = Number(Q.get('idle'));
     if (forced > 0) return forced * 1000;
     return Math.max(1, Number(d.idle_minutes) || 3) * 60000;
-  }
-
-  /* Real photos come back as ids; the demo layer hands over data URIs on the
-     same records, so both walk the same path from here on. */
-  function svSrc(p) {
-    return p.src || ('/api/photos/' + encodeURIComponent(p.id) + '/image');
   }
 
   function svBusy() {
@@ -8514,62 +8496,14 @@
     svPaintChip();
   }
 
-  /* Load the next photo off screen, and only swap once it has actually
-     decoded — a half-drawn frame on a wall display looks broken. A photo the
-     backend cannot serve is skipped rather than shown as a hole. */
-  function svAdvance(tries) {
-    var cfg = svCfg();
-    if (!cfg.photos.length) { svStop(); return; }
-    if (tries === undefined) tries = 0;
-    if (tries >= cfg.photos.length) return;      // every one of them failed
-
-    SV.idx = (SV.idx + 1) % cfg.photos.length;
-    var src = svSrc(cfg.photos[SV.idx]);
-    var probe = new Image();
-    probe.onload = function () {
-      if (!SV.on) return;
-      var next = SV.front === 'A' ? byId('svB') : byId('svA');
-      var prev = SV.front === 'A' ? byId('svA') : byId('svB');
-      next.style.backgroundImage = 'url("' + src.replace(/"/g, '%22') + '")';
-      /* restart the drift on the incoming layer, and let it run a touch
-         longer than the slide so it never freezes before the cross-fade */
-      next.style.animationDuration = ((svCfg().interval + 1400) / 1000) + 's';
-      next.classList.remove('is-on');
-      void next.offsetWidth;                     // reflow: replay the animation
-      next.classList.add('is-on');
-      prev.classList.remove('is-on');
-      SV.front = SV.front === 'A' ? 'B' : 'A';
-    };
-    probe.onerror = function () {
-      if (SV.on) svAdvance(tries + 1);
-    };
-    probe.src = src;
-  }
-
   function svStart() {
     if (SV.on) return false;
-    var cfg = svCfg();
     SV.on = true;
     clearTimeout(SV.goingTimer);
     var el = byId('saver');
     el.classList.remove('is-going');
     el.hidden = false;
-    byId('svA').classList.remove('is-on');
-    byId('svB').classList.remove('is-on');
-    SV.idx = -1;
-    SV.front = 'A';
     svPaintClock();
-    clearInterval(SV.slideTimer);
-    /* No photos configured (the common case before anyone has set up the
-       folder or a shared album): skip the photo cycle entirely rather than
-       declining to run at all. Neither .sv-layer ever gets .is-on, so what
-       shows is .saver's own solid #07080A ground with the clock/date/next-up
-       footer on it — the same idle protection every other household gets,
-       available before photos are anything but optional. */
-    if (cfg.photos.length) {
-      svAdvance();
-      SV.slideTimer = setInterval(function () { svAdvance(); }, cfg.interval);
-    }
     clearInterval(SV.clockTimer);
     SV.clockTimer = setInterval(svPaintClock, 15000);
     return true;
@@ -8588,7 +8522,6 @@
        now, so the wall is current by the time the fade finishes. */
     renderSoon();
     kickLoaders();
-    clearInterval(SV.slideTimer); SV.slideTimer = null;
     clearInterval(SV.clockTimer); SV.clockTimer = null;
     SV.lastInput = Date.now();
     var el = byId('saver');
@@ -8599,8 +8532,6 @@
     SV.goingTimer = setTimeout(function () {
       el.hidden = true;
       el.classList.remove('is-going');
-      byId('svA').classList.remove('is-on');
-      byId('svB').classList.remove('is-on');
     }, 240);
   }
 
@@ -8723,7 +8654,6 @@
     el.textContent =
       'poll ticks (every 2s):  ' + saverDebugTicks + '\n' +
       'SV.on (saver running):  ' + SV.on + '\n' +
-      'photos configured:      ' + svCfg().photos.length + '\n' +
       'idle threshold:         ' + Math.round(idleMs / 1000) + 's\n' +
       'time since last input:  ' + Math.round(sinceInput / 1000) + 's\n' +
       'sheet open (blocks it): ' + sheetOpen + '\n' +
@@ -8976,134 +8906,6 @@
     'Kitchen Disco': { title: 'September', artist: 'Earth, Wind & Fire' },
     'Sunday Morning Coffee': { title: 'Harvest Moon', artist: 'Neil Young' }
   };
-
-  /* --------------------------------------------------------- demo photos -- */
-  /* Stand-ins for the real cached photos: warm gradient, a plate seen from
-     above, food-shaped blobs. Drawn as data URIs so ?mock=1 stays completely
-     self-contained — the panel never reaches outside for an image. */
-
-  /* ---------------------------------------------------- demo screensaver -- */
-  /* Six landscapes for the screensaver, drawn rather than downloaded: a sky
-     gradient, an optional sun or moon, a band of water, and two or three
-     ridges in front of it. Nowhere near a photograph, but at wall distance
-     they carry the shape of one — and the demo stays self-contained, which a
-     real JPEG could not.
-
-     Everything is 1280x800 so the frame's object-fit has the same job it has
-     with the real cache. */
-
-  function scenePhoto(o) {
-    var g = o.sky.map(function (st, i) {
-      return '<stop offset="' + (i / (o.sky.length - 1)) + '" stop-color="' + st + '"/>';
-    }).join('');
-    var s = '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">' +
-      '<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">' + g + '</linearGradient>' +
-      '<radialGradient id="v" cx="0.5" cy="0.42" r="0.8">' +
-      '<stop offset="0.55" stop-color="#000" stop-opacity="0"/>' +
-      '<stop offset="1" stop-color="#000" stop-opacity="0.28"/></radialGradient></defs>' +
-      '<rect width="1280" height="800" fill="url(#s)"/>' +
-      (o.stars || '') +
-      (o.orb ? '<circle cx="' + o.orb[0] + '" cy="' + o.orb[1] + '" r="' + o.orb[2] +
-        '" fill="' + o.orb[3] + '" opacity="' + (o.orb[4] || 1) + '"/>' : '') +
-      (o.water ? '<rect y="' + o.water[0] + '" width="1280" height="' + (800 - o.water[0]) +
-        '" fill="' + o.water[1] + '"/>' +
-        '<g stroke="' + (o.water[2] || '#FFFFFF') + '" stroke-opacity="0.10" stroke-width="2">' +
-        '<path d="M90 ' + (o.water[0] + 16) + 'h360M620 ' + (o.water[0] + 14) +
-        'h420M300 ' + (o.water[0] + 34) + 'h520M760 ' + (o.water[0] + 40) +
-        'h300"/></g>' : '') +
-      o.ridges.map(function (r) {
-        return '<path d="' + r[0] + '" fill="' + r[1] + '"/>';
-      }).join('') +
-      (o.extra || '') +
-      '<rect width="1280" height="800" fill="url(#v)"/></svg>';
-    return 'data:image/svg+xml;utf8,' + encodeURIComponent(s);
-  }
-
-  /* A gum treeline along a ridge: round crowns on thin trunks, heights
-     wandering the way a real one does. Small enough to read as trees at wall
-     distance and nothing at all up close, which is the right way round. */
-  function treeline(y, colour) {
-    var hs = [30, 44, 26, 52, 34, 40, 24, 58, 32, 46, 28, 50, 36, 42];
-    var out = '', x = -10, i = 0;
-    while (x < 1300) {
-      var h = hs[i % hs.length];
-      out += '<ellipse cx="' + x + '" cy="' + (y - h) + '" rx="' + (h * 0.46).toFixed(1) +
-        '" ry="' + (h * 0.38).toFixed(1) + '"/>' +
-        '<rect x="' + (x - 1.8).toFixed(1) + '" y="' + (y - h) + '" width="3.6" height="' + h + '"/>';
-      x += h * 0.62 + 16;
-      i++;
-    }
-    return '<g fill="' + colour + '">' + out + '</g>';
-  }
-
-  /* one ridge silhouette at height h, in three temperaments */
-  function ridge(h, kind) {
-    if (kind === 'flat') {
-      return 'M0 800V' + h + 'H1280V800z';
-    }
-    if (kind === 'dune') {
-      return 'M0 800V' + (h + 60) + 'c180-70 300 30 470-40s330-90 810 20V800z';
-    }
-    if (kind === 'range') {
-      return 'M0 800V' + h + 'l190-72 150 54 220-96 210 78 210-58 300 66V800z';
-    }
-    return 'M0 800V' + h + 'c220-58 330 44 560-6s360-96 720-14V800z';
-  }
-
-  var DEMO_PHOTOS = [
-    /* Noosa North Shore, first light */
-    scenePhoto({
-      sky: ['#2E3E63', '#8A6C86', '#E29A72', '#F6C892'],
-      orb: [880, 470, 46, '#FFE9C0', 0.95],
-      water: [520, '#4C5A78'],
-      ridges: [[ridge(560, 'dune'), '#C8A379'], [ridge(690, 'dune'), '#8E7150']]
-    }),
-    /* gum trees against a dusk sky */
-    scenePhoto({
-      sky: ['#1B2440', '#3F3B63', '#8A5F6E', '#D08A63'],
-      orb: [420, 560, 30, '#FFD9A0', 0.9],
-      ridges: [[ridge(624, 'flat'), '#2C3A34'], [ridge(700, ''), '#131E1B']],
-      extra: treeline(626, '#1B2823')
-    }),
-    /* headland and open sea, middle of the day */
-    scenePhoto({
-      sky: ['#3E7FB4', '#7FB4D6', '#BFDCE9'],
-      orb: [1080, 130, 54, '#FFF6DC', 0.6],
-      water: [430, '#2E6E86'],
-      ridges: [[ridge(470, 'range'), '#3D6B52'], [ridge(660, ''), '#27503C']]
-    }),
-    /* a storm walking across the paddocks */
-    scenePhoto({
-      sky: ['#39414F', '#5A6470', '#93958F', '#C9B98C'],
-      water: null,
-      /* the rain sits behind the ranges, where rain actually is */
-      stars: '<g stroke="#DCE3E8" stroke-opacity="0.13" stroke-width="2">' +
-        '<path d="M240 150l-26 150M330 120l-26 170M410 180l-24 140M500 100l-26 180' +
-        'M580 160l-24 150M665 130l-26 165M745 190l-24 130M830 110l-26 175' +
-        'M910 170l-24 145M995 140l-26 160"/></g>',
-      ridges: [[ridge(520, 'range'), '#4A5560'], [ridge(620, ''), '#7C7A5E'],
-      [ridge(700, 'dune'), '#B49A5C']]
-    }),
-    /* the river bend, late afternoon */
-    scenePhoto({
-      sky: ['#7FA2A0', '#C2CDA8', '#EBDDB0'],
-      orb: [340, 220, 38, '#FFF0C4', 0.7],
-      water: [500, '#5C7C74'],
-      ridges: [[ridge(450, ''), '#436052'], [ridge(560, ''), '#2F4A3D'],
-      [ridge(720, 'dune'), '#20342B']]
-    }),
-    /* dunes under a clear night */
-    scenePhoto({
-      sky: ['#080D1E', '#132146', '#2A3A63', '#4A5677'],
-      orb: [1010, 180, 34, '#F4F0DE', 0.9],
-      stars: '<g fill="#FFFFFF" fill-opacity="0.75">' +
-        '<circle cx="180" cy="120" r="2.4"/><circle cx="330" cy="220" r="1.8"/>' +
-        '<circle cx="520" cy="90" r="2.2"/><circle cx="700" cy="240" r="1.6"/>' +
-        '<circle cx="860" cy="120" r="2"/><circle cx="1160" cy="300" r="1.8"/>' +
-        '<circle cx="260" cy="330" r="1.6"/><circle cx="620" cy="380" r="1.4"/></g>',
-      ridges: [[ridge(600, 'dune'), '#1B2135'], [ridge(700, 'dune'), '#0D111C']]
-    })
-  ];
 
   function foodPhoto(o) {
     var s =
@@ -10521,22 +10323,9 @@
       return { ok: true, heard: heard, response_text: mockAssistAnswer(heard), tts_path: null };
     }
 
-    /* ---- photos (the screensaver's manifest) ---- */
-    /* Same shape as the live route, with one demo-only extra: `src` carries
-       the drawn scene, so the frame never asks for /api/photos/<id>/image. */
+    /* ---- photos: only idle_minutes is still read (the screensaver is black) ---- */
     if (path === '/api/photos') {
-      return {
-        available: true,
-        updated_at: new Date(Date.now() - 3600000).toISOString(),
-        interval_s: 12,
-        idle_minutes: 3,
-        photos: DEMO_PHOTOS.map(function (src, i) {
-          return {
-            id: i + 1, src: src,
-            added_at: new Date(Date.now() - (i + 1) * 86400000).toISOString()
-          };
-        })
-      };
+      return { available: false, updated_at: null, interval_s: 45, idle_minutes: 3, photos: [] };
     }
 
     /* ---- weather ---- */
