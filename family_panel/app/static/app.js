@@ -10462,13 +10462,12 @@
       out.hours_full = { 6: Math.round(full / 1.44 * 10) / 10, 8: Math.round(full / 1.92 * 10) / 10, 10: Math.round(full / 2.4 * 10) / 10 };
       out.battery_kwh = bat; out.battery_pct = Math.round(bat * 0.88 / 65 * 100);
       out.free_day_kwh = 7.2; out.free_days = Math.round(rest / 7.2 * 10) / 10;
-      out.import_kwh = Math.round((rest - 7.2) * 10) / 10; out.import_cost = Math.round((rest - 7.2) * 50) / 100;
-      out.full_cost = Math.round(full * 50) / 100;
+      out.import_kwh = Math.round((rest - 7.2) * 10) / 10; out.import_cost = Math.round((rest - 7.2) * 54) / 100;
+      out.full_cost = Math.round(full * 54) / 100;
       out.cloud = { grid_kwh: out.import_kwh, cost: out.import_cost, done_at: '15:40', done_days: 1, demand_cost: 0,
         parts: [{ band: 'battery', kwh: bat, c: 0, cost: 0 },
-          { band: 'shoulder', kwh: Math.round((rest - 7.2 - 4.8) * 10) / 10, c: 54, cost: Math.round((rest - 12) * 54) / 100 },
-          { band: 'off-peak', kwh: 4.8, c: 42.82, cost: 2.06 }, { band: 'free', kwh: 7.2, c: 0, cost: 0 }] };
-      out.bands = [{ band: 'shoulder', c: 54, from: '21:00', until: '09:00' }, { band: 'off-peak', c: 42.82, from: '09:00', until: '11:00' },
+          { band: 'free', kwh: 7.2, c: 0, cost: 0 }, { band: 'shoulder', kwh: Math.round((rest - 7.2) * 10) / 10, c: 54, cost: Math.round((rest - 7.2) * 54) / 100 }] };
+      out.bands = [{ band: 'shoulder', c: 54, from: '21:00', until: '11:00' },
         { band: 'free', c: 0, from: '11:00', until: '14:00' }, { band: 'off-peak', c: 42.82, from: '14:00', until: '16:00' }, { band: 'peak', c: 39.13, from: '16:00' }];
       out.band_now = 'shoulder'; out.c_now = 54;
       return out;

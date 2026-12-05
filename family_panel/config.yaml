@@ -5,7 +5,7 @@
 # together whenever you ship a change (see the repo's `ship` skill).
 name: "Family Panel"
 description: "Self-hosted family wall calendar: shared calendar, chores, lists, meal planner and Home Assistant tiles."
-version: "0.60.0"
+version: "0.60.1"
 slug: "family_panel"
 url: "https://github.com/rm8705-claude/family_panel"
 arch:
@@ -252,7 +252,7 @@ options:
   import_c_per_kwh: 49.0875
   tariff_peak: "16:00-21:00"
   peak_c_per_kwh: 35.574
-  tariff_offpeak: "09:00-16:00"
+  tariff_offpeak: "14:00-16:00"
   offpeak_c_per_kwh: 38.9235
   demand_c_per_kw_day: 25.3151
   tariff_add_gst: true

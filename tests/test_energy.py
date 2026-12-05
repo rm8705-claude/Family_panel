@@ -803,7 +803,8 @@ def test_filling_the_car_how_long_and_what_the_grid_share_costs():
 def test_grid_charging_is_priced_by_the_hour_it_happens():
     cfg = {**CFG, "car_battery_kwh": 65}                 # the bill's prices, GST added
     assert energy.tariff_band(cfg, datetime(2026, 12, 5, 17, 0, tzinfo=db.LOCAL_TZ)) == ("peak", 39.13)
-    assert energy.tariff_band(cfg, datetime(2026, 12, 5, 10, 0, tzinfo=db.LOCAL_TZ)) == ("off-peak", 42.82)
+    assert energy.tariff_band(cfg, datetime(2026, 12, 5, 15, 0, tzinfo=db.LOCAL_TZ)) == ("off-peak", 42.82)
+    assert energy.tariff_band(cfg, datetime(2026, 12, 5, 10, 0, tzinfo=db.LOCAL_TZ)) == ("shoulder", 54.0)
     assert energy.tariff_band(cfg, datetime(2026, 12, 5, 12, 0, tzinfo=db.LOCAL_TZ)) == ("free", 0.0)
     assert energy.tariff_band(cfg, datetime(2026, 12, 5, 23, 0, tzinfo=db.LOCAL_TZ)) == ("shoulder", 54.0)
     assert energy.tariff_band({**cfg, "tariff_peak": "22:00-02:00"},

@@ -903,7 +903,7 @@ def _car_usable(config: dict) -> float:
 # bill): peak and off-peak hours as set, the free window at 0, and every
 # other hour "shoulder". Bills list the unit prices before GST.
 TARIFF = (("peak", "tariff_peak", "16:00-21:00", "peak_c_per_kwh", 35.574),
-          ("off-peak", "tariff_offpeak", "09:00-16:00", "offpeak_c_per_kwh", 38.9235))
+          ("off-peak", "tariff_offpeak", "14:00-16:00", "offpeak_c_per_kwh", 38.9235))
 SHOULDER_C = 49.0875             # import_c_per_kwh: every hour not named
 DEMAND_C = 25.3151               # c per kW per day, on the month's highest peak-hours draw
 GST = 1.10
