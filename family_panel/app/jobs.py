@@ -231,6 +231,18 @@ def sample_energy(config: dict) -> None:
             except Exception as e:
                 log.warning("energy back-fill failed (tries again in 6 h): %s", e)
                 db.mark_sync("energy", False, f"back-fill: {str(e)[:180]}")
+        # the sunlight forecast (and the last fortnight's) for the morning plan, hourly
+        fc = db.get_json_setting(energy.SOLAR_FC_KEY) or {}
+        try:
+            fc_age = (datetime.now(db.UTC) - db.parse_utc(fc["at"])).total_seconds() if fc.get("at") else None
+        except Exception:
+            fc_age = None
+        if fc_age is None or fc_age > energy.FC_MAX_AGE_S:
+            try:
+                import trips
+                energy.refresh_solar_forecast(trips.home(config))
+            except Exception as e:
+                log.info("solar forecast fetch failed: %s", e)
         cached = ha.cached_states() or {}
         # Home Assistant offline: the cache is the last thing it said, and
         # recording that every 5 minutes would teach a flat, false "normal".

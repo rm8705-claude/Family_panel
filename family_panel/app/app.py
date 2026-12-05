@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import db
 from config import BASE_DIR, load_config, env
 
-APP_VERSION = "0.50.1"
+APP_VERSION = "0.51.0"
 
 CONFIG = load_config()
 db.init_db(CONFIG)
@@ -1036,7 +1036,8 @@ def api_energy_ev():
         amps = None
     return jsonify({"available": True, **energy.plan(CONFIG, attrs.get("battery_pct"),
                                                      sunrise=sunrise, amps_now=amps,
-                                                     pv_w=attrs.get("pv_w"), load_w=attrs.get("load_w"))})
+                                                     pv_w=attrs.get("pv_w"), load_w=attrs.get("load_w"),
+                                                     battery_w=attrs.get("battery_w"))})
 
 
 @app.get("/api/trips")

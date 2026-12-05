@@ -1348,6 +1348,18 @@ ul, ol { list-style: none; }
 .ev-adv { margin: 0.75rem 0 0; font-size: 1.0625rem; font-weight: 700; }
 .ev-learn { margin: 0.375rem 0 0; font-size: 0.8125rem; }
 .ev-switch { margin: 0.375rem 0 0; font-size: 0.9375rem; color: var(--ink-2); }
+.ev-note { color: var(--ink-2); font-size: 0.875rem; }
+.ev-warn, .ev-caution, .ev-surplus {
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-s);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.ev-warn { background: rgba(229, 72, 77, 0.12); border-left: 4px solid #E5484D; }
+.ev-caution { background: rgba(245, 165, 36, 0.14); border-left: 4px solid #F5A524; }
+.ev-surplus { background: color-mix(in srgb, var(--card) 85%, var(--ok) 15%); border-left: 4px solid var(--ok); }
+.sv-ev .ev-sub-c { font-size: 0.9375rem; color: #F2C14E; }
 
 .sv-right { display: flex; flex-direction: column; align-items: flex-end; gap: 0.875rem; min-width: 0; }
 .sv-ev {

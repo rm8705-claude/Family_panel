@@ -14,7 +14,9 @@ def fresh():
     conn = db.connect()
     with conn:
         conn.execute("DELETE FROM energy_samples")
+    db.set_json_setting(energy.SOLAR_FC_KEY, None)
     yield
+    db.set_json_setting(energy.SOLAR_FC_KEY, None)
     with conn:
         conn.execute("DELETE FROM energy_samples")
 
@@ -194,3 +196,83 @@ def test_stale_home_assistant_states_are_not_recorded(monkeypatch):
     jobs.sample_energy({"ha_tiles": [tile]})
     assert db.connect().execute("SELECT COUNT(*) AS n FROM energy_samples").fetchone()["n"] == 1
     db.set_json_setting(energy.BACKFILL_KEY, None)
+
+
+
+def _fc_days(now, days_back=14, days_fwd=2, peak=900, tomorrow_peak=None, cloudy_until=None):
+    """Synthetic hourly radiation: a sine from 06:00 to 18:00."""
+    import math
+    hours = {}
+    start = (now - timedelta(days=days_back)).replace(hour=0, minute=0, second=0, microsecond=0)
+    t = start
+    morning = energy._morning(now).date()
+    while t < start + timedelta(days=days_back + days_fwd + 1):
+        p = tomorrow_peak if (tomorrow_peak is not None and t.date() == morning) else peak
+        rad = max(0.0, p * math.sin(math.pi * (t.hour - 6) / 12)) if 6 <= t.hour <= 18 else 0.0
+        if cloudy_until and t.date() == morning and t.hour <= cloudy_until:
+            rad *= 0.1
+        hours[t.strftime("%Y-%m-%dT%H:00")] = {"rad": rad, "cloud": 0}
+        t += timedelta(hours=1)
+    return {"at": "x", "hours": hours}
+
+
+def seed_with_pv(now, fc, k=6.0, night_kw=0.6):
+    """Samples whose PV follows the radiation x k (W per W/m²)."""
+    t = (now - timedelta(days=14)).replace(minute=0, second=0, microsecond=0)
+    while t < now - timedelta(minutes=20):
+        pv = energy.pv_forecast_w(fc, k, t) or 0.0
+        energy.record({"load_w": night_kw * 1000, "pv_w": pv, "battery_w": 0, "soc": 70}, t)
+        t += timedelta(minutes=5)
+
+
+def test_roof_factor_is_learned_from_mornings():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    fc = _fc_days(now)
+    seed_with_pv(now, fc, k=6.0)
+    assert abs(energy.roof_factor(fc, now) - 6.0) < 0.3
+
+
+def test_cloudy_morning_pushes_takeover_later_and_needs_more_battery():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    clear = _fc_days(now)
+    seed_with_pv(now, clear, k=6.0)
+    db.set_json_setting(energy.SOLAR_FC_KEY, clear)
+    p_clear = energy.plan(CFG, 70, now)
+    cloudy = _fc_days(now, cloudy_until=10)
+    db.set_json_setting(energy.SOLAR_FC_KEY, cloudy)
+    p_cloudy = energy.plan(CFG, 70, now)
+    assert p_clear["forecast"] and p_cloudy["forecast"]
+    assert p_cloudy["until"] > p_clear["until"]
+    assert p_cloudy["house_kwh"] > p_clear["house_kwh"]
+    assert p_cloudy["spare_kwh"] < p_clear["spare_kwh"]
+    assert p_cloudy.get("until_note") and "later" in p_cloudy["until_note"]
+
+
+def test_dull_tomorrow_cautions_against_draining_tonight():
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=db.LOCAL_TZ)
+    fc = _fc_days(now, tomorrow_peak=250)
+    seed_with_pv(now, fc, k=6.0, night_kw=0.4)
+    db.set_json_setting(energy.SOLAR_FC_KEY, fc)
+    p = energy.plan(CFG, 95, now)
+    assert p["tomorrow"]["dull"] is True and "Tomorrow looks dull" in p["caution"]
+
+
+def test_free_window_catches_the_battery_feeding_the_car():
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=db.LOCAL_TZ)
+    seed(now)
+    for m in (15, 10, 5):
+        energy.record({"load_w": 600 + 2400, "pv_w": 0, "battery_w": -3000, "soc": 70}, now - timedelta(minutes=m))
+    p = energy.plan(CFG, 70, now, battery_w=-3000)
+    assert p["free_now"] and p["free_until"] == "14:00" and p["suggest"] == 10
+    assert "charge from the grid" in p["warning"]
+    assert "warning" not in energy.plan(CFG, 70, now, battery_w=1500)        # Sungrow set to grid-charge
+
+
+def test_spare_solar_suggests_plugging_in():
+    now = datetime(2026, 12, 4, 13, 30, tzinfo=db.LOCAL_TZ)        # outside the free window
+    seed(now)
+    for m in (15, 10, 5):
+        energy.record({"load_w": 700, "pv_w": 3300, "battery_w": 0, "soc": 99}, now - timedelta(minutes=m))
+    cfg = {**CFG, "free_window": "11:00-13:00"}
+    p = energy.plan(cfg, 99, now)
+    assert p["surplus"] == {"spare_kw": 2.6, "amps": 10}

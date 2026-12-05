@@ -192,6 +192,138 @@ def solar_takes_over(now: datetime, sunrise: str | None = None) -> datetime:
     return day.replace(hour=m // 60, minute=m % 60, second=0, microsecond=0)
 
 
+# ---------------------------------------------------------- solar forecast
+# When solar takes over in the morning depends on tomorrow's sky, not on
+# the fortnight's median — a cloudy morning can push it two hours later.
+# Open-Meteo gives hourly shortwave radiation (W/m², the mean over the hour
+# ENDING at the timestamp) and cloud cover, for the last 14 days and the
+# next two. The panel learns how many watts this roof makes per W/m² from
+# its own morning samples against the past radiation (mornings only: by
+# midday a full battery and the export limit can curtail the inverter,
+# which would make the roof look weaker than it is), then predicts PV for
+# every five minutes of tomorrow morning. That gives:
+#   - when PV will cover the usual load (the "until"),
+#   - the early sun that helps before that (less taken from the battery),
+#   - whether tomorrow is dull enough that the battery won't refill.
+SOLAR_FC_KEY = "energy:solar_fc"
+FC_URL = "https://api.open-meteo.com/v1/forecast"
+FC_MAX_AGE_S = 3600
+K_HOURS = range(7, 11)       # hours (ending) used to learn the roof's factor
+K_MIN_RAD = 80               # W/m²: below this the ratio is mostly noise
+
+
+def refresh_solar_forecast(home: dict, now: datetime | None = None, get=None) -> dict:
+    import requests
+    now = now or datetime.now(db.UTC)
+    r = (get or requests.get)(FC_URL, timeout=20, params={
+        "latitude": home["lat"], "longitude": home["lon"],
+        "hourly": "shortwave_radiation,cloud_cover",
+        "past_days": 14, "forecast_days": 3, "timezone": "Australia/Brisbane"})
+    r.raise_for_status()
+    h = (r.json() or {}).get("hourly") or {}
+    hours = {}
+    for i, t in enumerate(h.get("time") or []):
+        try:
+            rad = (h.get("shortwave_radiation") or [])[i]
+            cloud = (h.get("cloud_cover") or [])[i]
+        except IndexError:
+            continue
+        if rad is not None:
+            hours[t] = {"rad": float(rad), "cloud": cloud}
+    out = {"at": db.to_utc_iso(now.astimezone(db.UTC)), "hours": hours}
+    db.set_json_setting(SOLAR_FC_KEY, out)
+    return out
+
+
+def _fc() -> dict | None:
+    return db.get_json_setting(SOLAR_FC_KEY)
+
+
+def _hour_end(t: datetime) -> datetime:
+    """The Open-Meteo hour a moment falls in: labelled by the hour it ends."""
+    base = t.replace(minute=0, second=0, microsecond=0)
+    return base if t == base else base + timedelta(hours=1)
+
+
+def _key(t: datetime) -> str:
+    return t.strftime("%Y-%m-%dT%H:00")
+
+
+def roof_factor(fc: dict | None, now: datetime) -> float | None:
+    """Watts of PV per W/m² of sunlight, learned from the last fortnight's
+    mornings (median). None until there are at least five good hours."""
+    if not fc:
+        return None
+    pv_by_hour = {}
+    for r in _rows(now - timedelta(days=15)):
+        if r["pv_w"] is None:
+            continue
+        t = _local(r["ts"])
+        pv_by_hour.setdefault(_key(_hour_end(t)), []).append(r["pv_w"])
+    ratios = []
+    for k, v in fc.get("hours", {}).items():
+        try:
+            end = datetime.strptime(k, "%Y-%m-%dT%H:%M").replace(tzinfo=db.LOCAL_TZ)
+        except ValueError:
+            continue
+        if end >= now or end.hour not in K_HOURS or v["rad"] < K_MIN_RAD:
+            continue
+        pv = pv_by_hour.get(k)
+        if pv and len(pv) >= 2:
+            ratios.append((sum(pv) / len(pv)) / v["rad"])
+    return median(ratios) if len(ratios) >= 5 else None
+
+
+def pv_forecast_w(fc: dict | None, k: float | None, t: datetime) -> float | None:
+    if not fc or k is None:
+        return None
+    v = fc.get("hours", {}).get(_key(_hour_end(t)))
+    return None if v is None else k * v["rad"]
+
+
+def _morning(now: datetime) -> datetime:
+    """The coming morning's date at midnight: today before noon, else tomorrow."""
+    d = now if now.hour < 12 else now + timedelta(days=1)
+    return d.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def forecast_takeover(base: dict, fc: dict | None, k: float | None, now: datetime) -> datetime | None:
+    """First time the coming morning the forecast PV covers the usual load
+    for 15 minutes running; None without a forecast."""
+    if not fc or k is None:
+        return None
+    m = _morning(now)
+    t = max(now, m.replace(hour=4))
+    end = m.replace(hour=12)
+    run = 0
+    while t < end:
+        pv = pv_forecast_w(fc, k, t)
+        if pv is None:
+            return None
+        run = run + 1 if pv >= _kw_at(base, t) * 1000 else 0
+        if run >= 3:
+            return t - timedelta(minutes=10)
+        t += timedelta(minutes=5)
+    return end                                # never covers it before noon: a dark morning
+
+
+def dull_tomorrow(fc: dict | None, now: datetime) -> dict | None:
+    """The coming day's sunlight against the fortnight's usual (daily sums
+    of radiation, so the roof factor cancels out)."""
+    if not fc:
+        return None
+    sums = {}
+    for k, v in fc.get("hours", {}).items():
+        sums[k[:10]] = sums.get(k[:10], 0.0) + v["rad"]
+    day = _morning(now).strftime("%Y-%m-%d")
+    past = [v for d, v in sums.items() if d < now.strftime("%Y-%m-%d")]
+    if day not in sums or len(past) < 5:
+        return None
+    usual = median(past)
+    ratio = sums[day] / usual if usual else 1.0
+    return {"ratio": round(ratio, 2), "dull": ratio < 0.5}
+
+
 # ---------------------------------------------------------------- the plan
 DEFAULT_KW = 0.6            # an unknown half-hour, until there's history
 
@@ -201,13 +333,16 @@ def _kw_at(base: dict, t: datetime) -> float:
     return DEFAULT_KW if kw is None else kw
 
 
-def house_need_kwh(base: dict, start: datetime, end: datetime) -> float:
-    """Battery kWh the house's usual load takes from start to end
-    (wall energy grossed up by the inverter loss)."""
+def house_need_kwh(base: dict, start: datetime, end: datetime,
+                   fc: dict | None = None, k: float | None = None) -> float:
+    """Battery kWh the house's usual load takes from start to end (wall
+    energy grossed up by the inverter loss), less whatever the forecast sun
+    covers along the way."""
     kwh, t = 0.0, start
     while t < end:
         step = min(end, t + timedelta(minutes=5))
-        kwh += _kw_at(base, t) * (step - t).total_seconds() / 3600
+        pv = pv_forecast_w(fc, k, t) or 0.0
+        kwh += max(0.0, _kw_at(base, t) - pv / 1000) * (step - t).total_seconds() / 3600
         t = step
     return kwh / INVERTER_EFF
 
@@ -236,28 +371,71 @@ def _hhmm(dt: datetime) -> str:
     return dt.strftime("%H:%M")
 
 
+def _in_window(now: datetime, window: str) -> tuple[bool, datetime | None]:
+    try:
+        a, b = window.split("-")
+        ah, am = (int(x) for x in a.split(":"))
+        bh, bm = (int(x) for x in b.split(":"))
+    except ValueError:
+        return False, None
+    n = now.hour * 60 + now.minute
+    inside = ah * 60 + am <= n < bh * 60 + bm
+    return inside, (now.replace(hour=bh, minute=bm, second=0, microsecond=0) if inside else None)
+
+
+def surplus_now(config: dict, now: datetime) -> dict | None:
+    """Battery full and the roof making more than the house uses, steadily
+    (the last 15 minutes): spare solar the car could take instead of it
+    going to the grid. The largest step it covers."""
+    rows = _rows(now - timedelta(minutes=16))[-3:]
+    if len(rows) < 3 or any(r["pv_w"] is None or r["load_w"] is None or r["soc"] is None for r in rows):
+        return None
+    if min(r["soc"] for r in rows) < 95:
+        return None
+    spare = min(r["pv_w"] - r["load_w"] for r in rows) / 1000
+    steps = [a for a in _cfg_amps(config) if ev_kw(a, config) <= spare]
+    return {"spare_kw": round(spare, 2), "amps": max(steps)} if steps else None
+
+
 def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: str | None = None,
-         amps_now: int | None = None, pv_w: float | None = None, load_w: float | None = None) -> dict:
+         amps_now: int | None = None, pv_w: float | None = None, load_w: float | None = None,
+         battery_w: float | None = None) -> dict:
     now = now or datetime.now(db.LOCAL_TZ)
     base = baseline(now, config=config)
     days = len({_local(r["ts"]).date() for r in _rows(now - timedelta(days=60))})
     seen = detect(config, base, now)
     if amps_now is None and seen:
         amps_now = seen["amps"]
-    until = solar_takes_over(now, sunrise)
+    fc = _fc()
+    k = roof_factor(fc, now)
+    usual_until = solar_takes_over(now, sunrise)
+    fc_until = forecast_takeover(base, fc, k, now)
+    until = fc_until or usual_until
     out = {"detected": bool(seen), "amps_now": amps_now, "excess_kw": (seen or {}).get("excess_kw"),
-           "soc": soc, "until": _hhmm(until), "days_learned": days, "options": [], "advice": None,
+           "soc": soc, "until": _hhmm(until), "usual_until": _hhmm(usual_until),
+           "forecast": fc_until is not None, "roof_w_per_wm2": round(k, 1) if k else None,
+           "days_learned": days, "options": [], "advice": None,
            "free_window": str(config.get("free_window") or "11:00-14:00")}
     # Before sunset the battery is still filling from the roof, so tonight's
     # figures are a floor, not the answer — say so rather than under-promise.
     out["solar_charging"] = bool(pv_w is not None and load_w is not None and pv_w > load_w + 200
                                  and now.hour >= 10)
+    # Will the battery refill tomorrow? If the day looks dull, what the car
+    # takes tonight may have to come from the grid tomorrow evening.
+    out["tomorrow"] = dull_tomorrow(fc, now)
+    # OVO Free 3: during the window grid power is free — but the Sungrow
+    # will happily cover the car from the battery instead unless it's set
+    # to charge from the grid then. Catch that.
+    free_now, free_until = _in_window(now, out["free_window"])
+    out["free_now"] = free_now
+    out["free_until"] = _hhmm(free_until) if free_until else None
+    out["surplus"] = surplus_now(config, now) if not seen else None
     if soc is None:
         out["advice"] = "No battery level from the Sungrow yet."
         return out
     cap, res = _capacity(config), _reserve(config)
     avail = max(0.0, (soc - res) / 100 * cap)
-    need = house_need_kwh(base, now, until)
+    need = house_need_kwh(base, now, until, fc, k)
     spare = avail - need
     out.update(available_kwh=round(avail, 1), house_kwh=round(need, 1), spare_kwh=round(spare, 1),
                capacity_kwh=cap, reserve_pct=res)
@@ -281,7 +459,15 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     except (ValueError, IndexError):
         fw_start = 11
     when = "today" if now.hour < fw_start else "tomorrow"
-    if spare <= 0.3:
+    if free_now:
+        top = max(opts)
+        out["suggest"] = top
+        out["advice"] = (f"Free power until {out['free_until']} — charge at {top} A now.")
+        if seen and battery_w is not None and battery_w < -500:
+            out["warning"] = ("The battery is feeding the car, not the free grid power — set the Sungrow "
+                              f"to charge from the grid {fw.replace('-', '–')} so the car (and the battery) "
+                              "fill up for free.")
+    elif spare <= 0.3:
         out["advice"] = (f"Unplug — the house needs the battery until {_hhmm(until)}. "
                          f"Charge free {fw.replace('-', '–')} {when} instead.")
         out["suggest"] = None
@@ -299,6 +485,15 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         out["advice"] = (f"About {low['car_kwh']} kWh (~{low['km']} km) to spare tonight, whichever setting. "
                          f"At {low['amps']} A stop by {low['stop_by']} — set the car's charging timer "
                          f"to end then, or unplug.")
+    if out["tomorrow"] and out["tomorrow"]["dull"] and not free_now and spare > 0.3:
+        out["caution"] = (f"Tomorrow looks dull (about {round(out['tomorrow']['ratio'] * 100)}% of the usual "
+                          f"sun), so the battery may not refill — what the car takes tonight could come "
+                          f"from the grid tomorrow night. The free {fw.replace('-', '–')} window is the "
+                          f"safer way to charge.")
+    if fc_until and abs((fc_until - usual_until).total_seconds()) >= 30 * 60:
+        out["until_note"] = (f"{'later' if fc_until > usual_until else 'earlier'} than usual "
+                             f"({_hhmm(usual_until)}) — the forecast says "
+                             f"{'cloud' if fc_until > usual_until else 'a clear start'}")
     if amps_now and amps_now in opts:
         cur = opts[amps_now]
         out["now"] = cur

@@ -4525,6 +4525,14 @@
     return 'until ' + fmtTime(o.stop_by) + ' (' + o.hours + ' h)';
   }
 
+  /* "(later than usual 6:40 — cloud forecast)" beside the take-over time */
+  function evUntilNote(e) {
+    if (!e.until_note || !e.usual_until) return e.forecast ? ' <span class="muted2">(from the forecast)</span>' : '';
+    var later = e.until > e.usual_until;
+    return ' <span class="ev-note">(' + (later ? 'later' : 'earlier') + ' than the usual ' +
+      esc(fmtTime(e.usual_until)) + ' — ' + (later ? 'cloud forecast' : 'clear start forecast') + ')</span>';
+  }
+
   function evPlanHtml() {
     var e = D.ev;
     if (!e) return '';
@@ -4547,7 +4555,11 @@
         '<b>least</b> figures; check again after sunset.</p>' : '') +
       '<p class="ev-sum">Battery <b>' + Math.round(e.soc) + '%</b> · ' + e.available_kwh + ' kWh above the ' +
       e.reserve_pct + '% reserve · the house needs ~' + e.house_kwh + ' kWh until solar takes over at <b>' +
-      esc(fmtTime(e.until)) + '</b> · <b>' + Math.max(0, e.spare_kwh) + ' kWh</b> to spare.</p>' +
+      esc(fmtTime(e.until)) + '</b>' + evUntilNote(e) + ' · <b>' + Math.max(0, e.spare_kwh) + ' kWh</b> to spare.</p>' +
+      (e.warning ? '<p class="ev-warn">' + esc(e.warning) + '</p>' : '') +
+      (e.caution ? '<p class="ev-caution">' + esc(e.caution) + '</p>' : '') +
+      (e.surplus ? '<p class="ev-surplus">Solar to spare right now: <b>' + e.surplus.spare_kw.toFixed(1) +
+        ' kW</b> with the battery full — a good time to plug in at <b>' + e.surplus.amps + ' A</b>.</p>' : '') +
       '<div class="ev-rows">' + rows + '</div>' +
       (e.same_energy_kwh ? '<p class="muted2 ev-learn">The car gets the same energy at any setting — the ' +
         'setting only decides how late charging can run.</p>' : '') +
@@ -4592,7 +4604,26 @@
     var host = byId('svEv');
     if (!host) return;
     var e = D.ev;
+    if (e && !e.detected && e.surplus) {
+      /* not charging, but the roof has more than the house and a full
+         battery can use: worth knowing from across the room */
+      host.className = 'sv-ev is-ok';
+      host.innerHTML = '<span class="ev-k">Solar to spare · battery full</span>' +
+        '<span class="ev-big">Good time to charge the car</span>' +
+        '<span class="ev-sub">' + e.surplus.spare_kw.toFixed(1) + ' kW going to the grid — plug in at ' +
+        e.surplus.amps + ' A</span>';
+      host.hidden = false;
+      return;
+    }
     if (!e || !e.detected || e.available_kwh == null) { host.hidden = true; return; }
+    if (e.free_now) {
+      host.className = 'sv-ev' + (e.warning ? ' is-warn' : ' is-ok');
+      host.innerHTML = '<span class="ev-k">EV charging · ~' + e.amps_now + ' A · free power</span>' +
+        '<span class="ev-big">Free until ' + esc(fmtTime(e.free_until)) + '</span>' +
+        '<span class="ev-sub">' + esc(e.warning || e.switch || e.advice || '') + '</span>';
+      host.hidden = false;
+      return;
+    }
     var cur = e.now;
     if (!cur) { host.hidden = true; return; }      // a step the planner doesn't know
     var ok = cur.all_night;
@@ -4600,7 +4631,8 @@
     host.innerHTML = '<span class="ev-k">EV charging · ~' + e.amps_now + ' A · battery ' + Math.round(e.soc) + '%</span>' +
       '<span class="ev-big">' + (ok ? 'Lasts until ' + esc(fmtTime(e.until)) + ' ✓'
         : (e.runs_out ? 'Battery runs low ~' + esc(fmtTime(e.runs_out)) : 'Battery won’t last the night')) + '</span>' +
-      '<span class="ev-sub">' + esc(e.switch || e.advice || '') + '</span>';
+      '<span class="ev-sub">' + esc(e.switch || e.advice || '') + '</span>' +
+      (e.caution ? '<span class="ev-sub ev-sub-c">' + esc(e.caution) + '</span>' : '');
     host.hidden = false;
   }
 
