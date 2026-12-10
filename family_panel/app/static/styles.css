@@ -2943,6 +2943,26 @@ ul, ol { list-style: none; }
   font-size: 0.9375rem;
 }
 .ac-key.is-on { background: var(--ok); border-color: var(--ok); color: #FFFFFF; }
+.tile.is-sonos { display: flex; flex-direction: column; }
+.tile.is-sonos > .t-sub { min-height: 0; overflow: hidden; flex-shrink: 1; }
+.tile.is-sonos > .t-label, .sn-tsong, .sn-keys { flex-shrink: 0; }
+@media (max-height: 640px) { .sn-key { min-height: 2.25rem; } .sn-keys { padding-top: 0.25rem; } }
+.tile.is-sonos .sn-tsong { font-size: 1rem; line-height: 1.25; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-keys { margin-top: auto; padding-top: 0.5rem; display: flex; gap: 0.5rem; }
+.sn-key {
+  flex: 1 1 0;
+  display: flex; align-items: center; justify-content: center; gap: 0.375rem;
+  min-height: var(--tap);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--hair);
+  background: var(--card-2);
+  color: var(--ink-2);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+.sn-key svg { width: 1rem; height: 1rem; display: block; }
+.sn-key.is-on { background: var(--ok); border-color: var(--ok); color: #FFFFFF; }
+.sn-key:active { filter: brightness(0.95); }
 
 /* the channel/room count beside the tile's label — a hairline pill, not a
    notification badge; nothing here is asking to be answered */

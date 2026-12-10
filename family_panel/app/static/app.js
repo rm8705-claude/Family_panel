@@ -2095,6 +2095,7 @@
       b.push(mk('set_temperature', '+', sp + 1, 'vol'));
     } else if (t.type === 'media') {
       b.push((t.attrs && t.attrs.playing) ? mk('pause', 'Pause') : mk('play', 'Play'));
+      b.push(mk('next', 'Skip', null, 'osc'));
       var vol = t.attrs && typeof t.attrs.volume === 'number' ? t.attrs.volume : null;
       if (vol != null) {
         b.push(mk('volume_set', '−', volStep(vol, -1), 'vol'));
@@ -3147,11 +3148,27 @@
       (off ? '' : '<button class="t-swap" data-act="sonos-swap" data-entity="' + esc(next.entity) +
         '" aria-label="Show ' + esc(next.label) + ' instead">' + ICON.swap + '</button>') +
       '</div>' +
-      '<div class="t-value mono" style="font-size:1rem">' +
-      esc(playingGroups > 1 ? playingGroups + ' playing' : (playing.length ? 'Playing' : 'Paused')) +
-      '</div>' +
-      '<div class="t-sub">' + esc(groupName(sonosGroupOf(primary, list))) + ' · ' + esc(a.title || 'Nothing playing') +
-      (a.artist ? ' · ' + esc(a.artist) : '') + '</div>' +
+      '<div class="t-value sn-tsong">' + esc(a.title || 'Nothing playing') + '</div>' +
+      '<div class="t-sub">' + esc(playingGroups > 1 ? playingGroups + ' playing' : (playing.length ? 'Playing' : 'Paused')) +
+      ' · ' + esc(groupName(sonosGroupOf(primary, list))) + (a.artist ? ' · ' + esc(a.artist) : '') + '</div>' +
+      (off ? '' : sonosTileKeys(primary, list)) +
+      '</div>';
+  }
+
+  /* Play/pause and skip for the speaker the tile is showing (its whole
+     group), same idea as the aircon keys: the everyday tap without opening
+     the sheet. Anywhere else on the tile still opens every speaker. */
+  function sonosTileKeys(primary, list) {
+    var g = sonosGroupOf(primary, list), lead = g[0];
+    if (!g.every(function (t) { return t.allow_action; })) return '';
+    var a = lead.attrs || {}, on = !!a.playing;
+    var key = function (action, label, inner, cls) {
+      return '<button class="sn-key' + (cls ? ' ' + cls : '') + '" data-act="ha" data-entity="' + esc(lead.entity) +
+        '" data-action="' + action + '" data-label="' + esc(label) + '" aria-label="' + esc(label) + '">' + inner + '</button>';
+    };
+    return '<div class="sn-keys">' +
+      key(on ? 'pause' : 'play', on ? 'Pause' : 'Play', (on ? ICON.pause : ICON.play) + '<span>' + (on ? 'Pause' : 'Play') + '</span>', on ? 'is-on' : '') +
+      (a.title ? key('next', 'Next track', ICON.next + '<span>Skip</span>') : '') +
       '</div>';
   }
 
