@@ -921,6 +921,15 @@ def _gst(config: dict) -> float:
     return GST if config.get("tariff_add_gst", True) else 1.0
 
 
+def _car_use(config: dict) -> float:
+    """The car's average use, kWh per 100 km, as its trip computer shows it
+    (battery side, so charging losses come off before it)."""
+    try:
+        return max(5.0, float(config.get("car_kwh_per_100km") or 16))
+    except (TypeError, ValueError):
+        return 16.0
+
+
 def _rate_c(config: dict) -> float:
     """The shoulder (any other hour) price, GST in."""
     return round(_num(config, "import_c_per_kwh", SHOULDER_C) * _gst(config), 2)
@@ -1259,7 +1268,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
             "hours": round(min(hrs, hours_to_go), 1), "all_night": all_night,
             "stop_by": None if all_night or hrs <= 0 else _hhmm(now + timedelta(hours=hrs)),
             "car_kwh": round(car_kwh, 1),
-            "km": round(car_kwh * 6),                       # ~6 km per kWh from the wall
+            "km": round(car_kwh * CHG_EFF / _car_use(config) * 100),   # trip-computer kWh/100 km
             "pct": round(car_kwh * CHG_EFF / _car_usable(config) * 100)})   # of the car's battery
     opts = {o["amps"]: o for o in out["options"]}
     fits = [o for o in out["options"] if o["all_night"]]
