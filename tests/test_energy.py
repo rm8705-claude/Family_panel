@@ -55,6 +55,8 @@ def test_car_spotted_at_8_amps_and_the_plan():
     # the car gets the same energy whichever setting; only the stop time moves
     kwhs = [o["car_kwh"] for o in p["options"]]
     assert max(kwhs) - min(kwhs) < 0.2 and p["same_energy_kwh"] == by[6]["car_kwh"]
+    # the extra range also as a share of the car's battery (wall kWh x 0.88 / 65 kWh)
+    assert all(o["pct"] == round(o["car_kwh"] * 0.88 / 65 * 100) for o in p["options"])
     assert by[6]["stop_by"] > by[10]["stop_by"]
     assert p["runs_out"] < "06:30" or p["runs_out"] > "12:00"   # runs low before solar
     assert "unplug at the car" in p["switch"]

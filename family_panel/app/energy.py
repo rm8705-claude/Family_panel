@@ -1259,7 +1259,8 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
             "hours": round(min(hrs, hours_to_go), 1), "all_night": all_night,
             "stop_by": None if all_night or hrs <= 0 else _hhmm(now + timedelta(hours=hrs)),
             "car_kwh": round(car_kwh, 1),
-            "km": round(car_kwh * 6)})                      # ~6 km per kWh from the wall
+            "km": round(car_kwh * 6),                       # ~6 km per kWh from the wall
+            "pct": round(car_kwh * CHG_EFF / _car_usable(config) * 100)})   # of the car's battery
     opts = {o["amps"]: o for o in out["options"]}
     fits = [o for o in out["options"] if o["all_night"]]
     fw_txt = fw.replace("-", "–")
@@ -1288,7 +1289,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         low = opts[min(opts)]
         out["suggest"] = low["amps"]
         out["same_energy_kwh"] = low["car_kwh"]
-        out["advice"] = (f"About {low['car_kwh']} kWh (~{low['km']} km) to spare tonight, whichever setting. "
+        out["advice"] = (f"About {low['car_kwh']} kWh (~{low['km']} km, ~{low['pct']}% of the car) to spare tonight, whichever setting. "
                          f"At {low['amps']} A stop by {low['stop_by']} — set the car's charging timer "
                          f"to end then, or unplug.")
     t = out["tomorrow"]

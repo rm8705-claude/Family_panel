@@ -4602,11 +4602,11 @@
       }).join('') + '</div>' +
       (!c.plugged && e.detected ? '<p class="car-note">The load looks like the car at ~' + esc(e.amps_now) +
         ' A — tap the current to confirm, or Not plugged in.</p>' : '');
-    var val = c.soc != null ? Math.min(90, Math.max(10, Math.round(c.soc / 10) * 10)) : 50;
+    var val = c.soc != null ? Math.min(95, Math.max(5, Math.round(c.soc / 5) * 5)) : 50;
     var slider = '<div class="car-soc"><div class="car-soc-head"><span class="lbl">How full is the car?</span>' +
       '<span class="car-soc-val mono" id="carSocVal">' + (c.soc != null ? '~' + c.soc + '%' : val + '%?') + '</span></div>' +
-      '<input type="range" class="car-range" id="carSoc" min="10" max="90" step="10" value="' + val + '">' +
-      '<div class="car-ticks mono">' + [10, 20, 30, 40, 50, 60, 70, 80, 90].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
+      '<input type="range" class="car-range" id="carSoc" min="5" max="95" step="5" value="' + val + '">' +
+      '<div class="car-ticks mono">' + [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95].map(function (x) { return '<span>' + (x % 10 ? '·' : x) + '</span>'; }).join('') + '</div>' +
       (c.plugged && c.soc_said != null && c.soc !== Math.round(c.soc_said) ? '<p class="car-note">Moving up as it charges — set it again whenever you check the car.</p>' : '') +
       '</div>';
     var figs = '';
@@ -4855,7 +4855,7 @@
           (e.detected && e.amps_now === o.amps ? ' is-now' : '');
         return '<div class="evx-tile' + cls + '"><span class="evx-a mono">' + o.amps + ' A</span>' +
           '<span class="evx-t">' + (o.all_night ? 'All night ✓' : (o.hours ? 'Stop ' + esc(fmtTime(o.stop_by)) : 'Not tonight')) + '</span>' +
-          '<span class="evx-km">' + (o.km ? '~' + o.km + ' km' : '') + '</span></div>';
+          '<span class="evx-km">' + (o.km ? '~' + o.km + ' km' + (o.pct != null ? ' · +' + o.pct + '%' : '') : '') + '</span></div>';
       }).join('') + '</div>';
     return '<div class="ev-plan"><div class="evx-top"><div class="pf-title">Battery and EV forecast</div>' + carBtnHtml(e) + '</div>' + head + tiles +
       '<p class="evx-adv">' + esc(evShortAdvice(e)) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + '</div>';
@@ -10510,10 +10510,10 @@
         caution: 'Tomorrow looks dull (about 40% of the usual sun), so the battery may not refill — what the car takes now could come from the grid later. The free 11:00–14:00 window is the safer way to charge.',
         caution_short: 'Tomorrow looks dull — the free 11:00–14:00 window is safer.',
         switch: 'Switch to 6 A: unplug at the car, press the charger\'s button to 6 A, plug back in.',
-        now: { amps: 8, kw: 1.92, hours: 3.0, all_night: false, stop_by: '01:20', car_kwh: 5.8, km: 35 },
-        options: [{ amps: 6, kw: 1.44, hours: 4.1, all_night: false, stop_by: '02:30', car_kwh: 5.9, km: 35 },
-                  { amps: 8, kw: 1.92, hours: 3.0, all_night: false, stop_by: '01:20', car_kwh: 5.8, km: 35 },
-                  { amps: 10, kw: 2.4, hours: 2.4, all_night: false, stop_by: '00:45', car_kwh: 5.8, km: 35 }],
+        now: { amps: 8, kw: 1.92, hours: 3.0, all_night: false, stop_by: '01:20', car_kwh: 5.8, km: 35, pct: 8 },
+        options: [{ amps: 6, kw: 1.44, hours: 4.1, all_night: false, stop_by: '02:30', car_kwh: 5.9, km: 35, pct: 8 },
+                  { amps: 8, kw: 1.92, hours: 3.0, all_night: false, stop_by: '01:20', car_kwh: 5.8, km: 35, pct: 8 },
+                  { amps: 10, kw: 2.4, hours: 2.4, all_night: false, stop_by: '00:45', car_kwh: 5.8, km: 35, pct: 8 }],
         advice: 'About 5.9 kWh (~35 km) to spare tonight, whichever setting. At 6 A stop by 02:30 — set the car\'s charging timer to end then, or unplug.',
         outlook: Q.get('outlook') ? mockOutlook() : null,
         car: mockCar(),
