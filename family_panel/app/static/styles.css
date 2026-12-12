@@ -5999,6 +5999,8 @@ html[data-theme="night"] select.inp {
   /* the two tiles that carry a whole control panel get the full width */
   .tile.is-fan, .tile.is-media, .tile.is-sonos, .tile.is-solar, .tile.is-tv { min-width: 0; grid-column: span 2; }
   .tile.is-aircon { min-width: 0; }
+  .tile.is-aircon.is-ac3 { grid-column: span 2; }
+  .tile.is-aircon .ac-key { height: 2.75rem; }
   .tile.is-cams { grid-column: span 2; width: auto; height: 9rem; }
   .ha-offline { grid-column: span 2; }
   .a-ha .ha-offline { position: static; border: 0; background: none; padding: 0 0 0 0.25rem; }
@@ -6792,4 +6794,127 @@ html[data-skin="studio"] .games-host { --card-2: color-mix(in srgb, var(--ink) 1
    the screen less the top bar and the tab bar */
 @media (orientation: portrait), (max-width: 700px), (max-height: 560px) {
   .games-host { height: calc(100dvh - 9rem - env(safe-area-inset-bottom, 0px)); }
+}
+
+/* aircon: three or more rooms get a third column, and each room's key is
+   a fixed, shorter height so a short tile never cuts it off */
+.tile.is-aircon.is-ac3 { grid-column: span 3; }
+.tile.is-aircon { overflow: hidden; }
+.ac-units { overflow: hidden; }
+.ac-unit { min-height: 0; overflow: hidden; gap: 0.125rem; padding: 0.3125rem 0.375rem 0.375rem; }
+.ac-un { font-size: 0.8125rem; }
+.ac-ut { font-size: 1.125rem; line-height: 1.15; }
+.ac-key { flex: none; min-height: 0; height: 2.5rem; max-height: 100%; font-size: 0.875rem; }
+@media (max-height: 640px) { .ac-key { height: 2.125rem; } .ac-ut { font-size: 1rem; } }
+
+/* the energy tile's car shortcut */
+.sol-car {
+  display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%;
+  margin-top: auto; min-height: 2.5rem; padding: 0 0.8rem; border-radius: 999px;
+  border: 1px solid var(--hair); background: var(--card); color: var(--ink-2);
+  font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: flex-start;
+}
+.sol-car span { overflow: hidden; text-overflow: ellipsis; }
+.sol-car svg { width: 1.15rem; height: 1.15rem; flex: none; }
+.sol-car.is-on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--hair)); }
+.tile.is-solar .sol-txt { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.sol-split .sol-car { padding: 0 0.6rem; gap: 0.3rem; }
+/* the other skins' energy tile is full already: the button sits in its corner */
+.tile.is-solar { position: relative; }
+.tile.is-solar > .sol-car { position: absolute; right: 0.5rem; bottom: 0.5rem; margin: 0; min-height: 2.25rem; }
+
+/* ---------------------------------------------- christmas, more of it --- */
+/* Swagged fairy lights that twinkle in two sets, snow falling at night,
+   holly on a couple of cards, a candy-cane band, red and green tiles, a
+   snow drift at the foot of the rail and the sleeps till Christmas.
+   Nothing moves under prefers-reduced-motion. */
+html[data-skin="christmas"] .app::before {
+  height: 30px; filter: none;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22160%22%20height%3D%2230%22%20viewBox%3D%220%200%20160%2030%22%3E%3Cpath%20d%3D%22M0%204Q40%2018%2080%204T160%204%22%20fill%3D%22none%22%20stroke%3D%22%232B2B2B%22%20stroke-width%3D%221.6%22/%3E%3Crect%20x%3D%2218%22%20y%3D%229%22%20width%3D%224%22%20height%3D%223.5%22%20rx%3D%221%22%20fill%3D%22%233A3A3A%22/%3E%3Cellipse%20cx%3D%2220%22%20cy%3D%2217%22%20rx%3D%223.6%22%20ry%3D%225.2%22%20fill%3D%22%23E5484D%22/%3E%3Cellipse%20cx%3D%2218.8%22%20cy%3D%2215%22%20rx%3D%221%22%20ry%3D%221.8%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22/%3E%3Crect%20x%3D%2258%22%20y%3D%229%22%20width%3D%224%22%20height%3D%223.5%22%20rx%3D%221%22%20fill%3D%22%233A3A3A%22/%3E%3Cellipse%20cx%3D%2260%22%20cy%3D%2217%22%20rx%3D%223.6%22%20ry%3D%225.2%22%20fill%3D%22%23F2C14E%22/%3E%3Cellipse%20cx%3D%2258.8%22%20cy%3D%2215%22%20rx%3D%221%22%20ry%3D%221.8%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22/%3E%3Crect%20x%3D%2298%22%20y%3D%229%22%20width%3D%224%22%20height%3D%223.5%22%20rx%3D%221%22%20fill%3D%22%233A3A3A%22/%3E%3Cellipse%20cx%3D%22100%22%20cy%3D%2217%22%20rx%3D%223.6%22%20ry%3D%225.2%22%20fill%3D%22%2334A866%22/%3E%3Cellipse%20cx%3D%2298.8%22%20cy%3D%2215%22%20rx%3D%221%22%20ry%3D%221.8%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22/%3E%3Crect%20x%3D%22138%22%20y%3D%229%22%20width%3D%224%22%20height%3D%223.5%22%20rx%3D%221%22%20fill%3D%22%233A3A3A%22/%3E%3Cellipse%20cx%3D%22140%22%20cy%3D%2217%22%20rx%3D%223.6%22%20ry%3D%225.2%22%20fill%3D%22%234AA3DF%22/%3E%3Cellipse%20cx%3D%22138.8%22%20cy%3D%2215%22%20rx%3D%221%22%20ry%3D%221.8%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22/%3E%3C/svg%3E") repeat-x 0 0 / 160px 30px;
+}
+html[data-skin="christmas"] .app::after {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: 30px; z-index: 5; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22320%22%20height%3D%2230%22%20viewBox%3D%220%200%20320%2030%22%3E%3Cdefs%3E%3CradialGradient%20id%3D%22g0%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23E5484D%22%20stop-opacity%3D%22.75%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23E5484D%22%20stop-opacity%3D%220%22/%3E%3C/radialGradient%3E%3CradialGradient%20id%3D%22g1%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23F2C14E%22%20stop-opacity%3D%22.75%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23F2C14E%22%20stop-opacity%3D%220%22/%3E%3C/radialGradient%3E%3CradialGradient%20id%3D%22g2%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2334A866%22%20stop-opacity%3D%22.75%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2334A866%22%20stop-opacity%3D%220%22/%3E%3C/radialGradient%3E%3CradialGradient%20id%3D%22g3%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234AA3DF%22%20stop-opacity%3D%22.75%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234AA3DF%22%20stop-opacity%3D%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2217%22%20r%3D%2211%22%20fill%3D%22url%28%23g0%29%22/%3E%3Ccircle%20cx%3D%22100%22%20cy%3D%2217%22%20r%3D%2211%22%20fill%3D%22url%28%23g2%29%22/%3E%3Ccircle%20cx%3D%22180%22%20cy%3D%2217%22%20r%3D%2211%22%20fill%3D%22url%28%23g0%29%22/%3E%3Ccircle%20cx%3D%22260%22%20cy%3D%2217%22%20r%3D%2211%22%20fill%3D%22url%28%23g2%29%22/%3E%3C/svg%3E") repeat-x 0 0 / 320px 30px, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22320%22%20height%3D%2230%22%20viewBox%3D%220%200%20320%2030%22%3E%3Cdefs%3E%3CradialGradient%20id%3D%22g0%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23E5484D%22%20stop-opacity%3D%22.75%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23E5484D%22%20stop-opacity%3D%220%22/%3E%3C/radialGradient%3E%3CradialGradient%20id%3D%22g1%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23F2C14E%22%20stop-opacity%3D%22.75%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23F2C14E%22%20stop-opacity%3D%220%22/%3E%3C/radialGradient%3E%3CradialGradient%20id%3D%22g2%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2334A866%22%20stop-opacity%3D%22.75%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2334A866%22%20stop-opacity%3D%220%22/%3E%3C/radialGradient%3E%3CradialGradient%20id%3D%22g3%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234AA3DF%22%20stop-opacity%3D%22.75%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234AA3DF%22%20stop-opacity%3D%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2217%22%20r%3D%2211%22%20fill%3D%22url%28%23g1%29%22/%3E%3Ccircle%20cx%3D%22140%22%20cy%3D%2217%22%20r%3D%2211%22%20fill%3D%22url%28%23g3%29%22/%3E%3Ccircle%20cx%3D%22220%22%20cy%3D%2217%22%20r%3D%2211%22%20fill%3D%22url%28%23g1%29%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%2217%22%20r%3D%2211%22%20fill%3D%22url%28%23g3%29%22/%3E%3C/svg%3E") repeat-x 0 0 / 320px 30px;
+  opacity: 0.9;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-skin="christmas"] .app::before { animation: none; }
+  html[data-skin="christmas"] .app::after { animation: xmas-halo 1.8s ease-in-out infinite alternate; }
+}
+@keyframes xmas-halo { from { opacity: 0.25; } to { opacity: 1; } }
+
+/* snow, at night only (on a cream day it reads as dust) */
+html[data-skin="christmas"][data-theme="night"] body::after {
+  content: ""; position: fixed; inset: 0; z-index: 4; pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgba(255,255,255,0.75) 0 1.6px, transparent 2.2px),
+    radial-gradient(circle, rgba(255,255,255,0.5) 0 1.1px, transparent 1.7px),
+    radial-gradient(circle, rgba(255,255,255,0.35) 0 0.8px, transparent 1.3px);
+  background-size: 190px 210px, 130px 150px, 90px 110px;
+  background-position: 20px 0, 70px 40px, 35px 75px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-skin="christmas"][data-theme="night"] body::after { animation: xmas-snow 40s linear infinite; }
+}
+@keyframes xmas-snow {
+  to { background-position: 60px 840px, 100px 640px, 55px 515px; }
+}
+
+/* holly on the dinner and bin cards */
+html[data-skin="christmas"] .card.dinner-card,
+html[data-skin="christmas"] .card.a-binday { position: relative; }
+html[data-skin="christmas"] .card.dinner-card::after,
+html[data-skin="christmas"] .card.a-binday::after {
+  content: ""; position: absolute; top: 4px; right: 8px; width: 46px; height: 34px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2246%22%20height%3D%2234%22%20viewBox%3D%220%200%2046%2034%22%3E%3Cpath%20d%3D%22M23%2018C17%2018%2014%2013%208%2014c2-2%201-5%203-6%201%203%204%202%205%204%201-3%204-2%204-5%202%202%202%205%203%207z%22%20fill%3D%22%232E7D4F%22/%3E%3Cpath%20d%3D%22M23%2018c6%200%209-5%2015-4-2-2-1-5-3-6-1%203-4%202-5%204-1-3-4-2-4-5-2%202-2%205-3%207z%22%20fill%3D%22%23256B43%22/%3E%3Cpath%20d%3D%22M23%2018%2014%2010M23%2018l9-8%22%20stroke%3D%22%231B4F31%22%20stroke-width%3D%22.8%22%20fill%3D%22none%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2221%22%20r%3D%223.2%22%20fill%3D%22%23C8202B%22/%3E%3Ccircle%20cx%3D%2226.5%22%20cy%3D%2221.5%22%20r%3D%223.2%22%20fill%3D%22%23D92D37%22/%3E%3Ccircle%20cx%3D%2223%22%20cy%3D%2226%22%20r%3D%223.2%22%20fill%3D%22%23B81C26%22/%3E%3Ccircle%20cx%3D%2219%22%20cy%3D%2220%22%20r%3D%22.9%22%20fill%3D%22%23fff%22%20opacity%3D%22.6%22/%3E%3Ccircle%20cx%3D%2225.5%22%20cy%3D%2220.5%22%20r%3D%22.9%22%20fill%3D%22%23fff%22%20opacity%3D%22.6%22/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+/* a candy-cane band across the top of the events and home cards */
+html[data-skin="christmas"] .card.a-sched,
+html[data-skin="christmas"] .card.a-ha {
+  background-image: repeating-linear-gradient(135deg, #C8202B 0 9px, #FFFFFF 9px 18px);
+  background-size: 100% 5px; background-repeat: no-repeat; background-position: top left;
+}
+
+/* the home tiles in alternating red and green */
+html[data-skin="christmas"] .a-ha .ha-row > .tile:nth-child(odd) {
+  background: color-mix(in srgb, #B3262E 9%, var(--card)); border-color: color-mix(in srgb, #B3262E 38%, var(--card));
+}
+html[data-skin="christmas"] .a-ha .ha-row > .tile:nth-child(even) {
+  background: color-mix(in srgb, #1F7A4A 10%, var(--card)); border-color: color-mix(in srgb, #1F7A4A 40%, var(--card));
+}
+html[data-skin="christmas"][data-theme="night"] .a-ha .ha-row > .tile:nth-child(odd) {
+  background: color-mix(in srgb, #E5484D 16%, var(--card)); border-color: color-mix(in srgb, #E5484D 45%, var(--card));
+}
+html[data-skin="christmas"][data-theme="night"] .a-ha .ha-row > .tile:nth-child(even) {
+  background: color-mix(in srgb, #3FAE6E 14%, var(--card)); border-color: color-mix(in srgb, #3FAE6E 42%, var(--card));
+}
+
+/* a snow drift at the foot of the rail */
+html[data-skin="christmas"] .rail { position: relative; }
+html[data-skin="christmas"] .rail::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 14px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22200%22%20height%3D%2226%22%20viewBox%3D%220%200%20200%2026%22%20preserveAspectRatio%3D%22none%22%3E%3Cpath%20d%3D%22M0%2026V14C20%206%2038%208%2058%2013S96%204%20122%2010%20168%2016%20200%208V26z%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E") no-repeat bottom / 100% 14px; opacity: 0.85;
+}
+html[data-skin="christmas"][data-theme="night"] .rail::after { opacity: 0.2; }
+
+/* sleeps till Christmas */
+.rail-xmas { display: none; }
+html[data-skin="christmas"] .rail-date:has(.rail-xmas:not([hidden])) .rail-full { display: none; }
+@media (min-height: 700px) and (min-width: 1100px) {
+  html[data-skin="christmas"] .rail-date:has(.rail-xmas:not([hidden])) .rail-day { font-size: 7rem; }
+}
+@media (orientation: portrait), (max-width: 700px), (max-height: 560px) {
+  html[data-skin="christmas"] .rail .rail-xmas:not([hidden]) { display: none; }
+  html[data-skin="christmas"] .rail::after { display: none; }
+}
+html[data-skin="christmas"] .rail-xmas:not([hidden]) {
+  display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.25rem; padding: 0.2rem 0.65rem;
+  border-radius: 999px; background: var(--hero); color: #FFFFFF; font-weight: 700; font-size: 0.875rem;
+  align-self: flex-start;
+}
+html[data-skin="christmas"] .rail-xmas::before {
+  content: ""; width: 0.9rem; height: 0.9rem; flex: none;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%202l2.6%206.3%206.8.5-5.2%204.4%201.6%206.6L12%2016.3%206.2%2019.8l1.6-6.6L2.6%208.8l6.8-.5z%22%20fill%3D%22%23F7D774%22/%3E%3C/svg%3E") no-repeat center / contain;
 }

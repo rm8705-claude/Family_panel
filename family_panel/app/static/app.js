@@ -1199,6 +1199,13 @@
     byId('railMonth').textContent = MON_SHORT[p[1] - 1];
     byId('railFull').textContent = state.skin === 'studio'
       ? (+p[2]) + ' ' + MON_LONG[p[1] - 1] : fmtDMY(t);
+    /* the Christmas skin counts the sleeps */
+    var xm = byId('railXmas');
+    if (xm) {
+      var xd = +p[2], xmas = state.skin === 'christmas' && +p[1] === 12 && xd <= 25;
+      xm.hidden = !xmas;
+      if (xmas) xm.textContent = xd === 25 ? 'Merry Christmas' : (25 - xd) + (xd === 24 ? ' sleep' : ' sleeps') + ' till Christmas';
+    }
 
     var n = (D.imports && D.imports.imports && D.imports.imports.length) || 0;
 
@@ -2237,7 +2244,7 @@
        everyday "turn the kids' room on" without opening the sheet. A tap
        anywhere else on the tile still opens the full climate sheet. */
     var anyOn = list.some(acIsOn);
-    return '<div class="tile is-aircon' + (off ? ' is-off' : '') + '"' +
+    return '<div class="tile is-aircon' + (list.length >= 3 ? ' is-ac3' : '') + (off ? ' is-off' : '') + '"' +
       (off ? '' : ' data-act="climate-open" role="button" tabindex="0"') + '>' +
       '<div class="t-label">Aircon<span class="t-count">' + list.length + '</span>' +
       (off || !anyOn ? '' : '<button class="ac-alloff" data-act="ac-all-off">All off</button>') + '</div>' +
@@ -2543,7 +2550,8 @@
        counting double */
     var slots = (body.match(/class="tile[ "]/g) || []).length +
       (body.match(/class="tile[^"]* is-(fan|tv|sonos|media|cams|aircon)[ "]/g) || []).length +
-      (state.skin === 'studio' ? (body.match(/class="tile[^"]* is-solar[ "]/g) || []).length : 0);
+      (state.skin === 'studio' ? (body.match(/class="tile[^"]* is-solar[ "]/g) || []).length : 0) +
+      (body.match(/class="tile[^"]* is-ac3[ "]/g) || []).length;
     /* three rows once there are enough tiles to need them: wider keys
        beat a row of slivers whose buttons cut off */
     var rows = slots > 8 ? 3 : 2, cols = Math.max(1, Math.ceil(slots / rows));
@@ -4490,12 +4498,18 @@
     }
 
     var note = f.dead ? null : (batteryRunNote() || solarNote(f));
+    /* a shortcut straight to the car sheet (the tile itself opens energy) */
+    var ev = D.ev, car = ev && ev.options ? '<button class="sol-car' +
+      ((ev.car && ev.car.plugged) || ev.detected ? ' is-on' : '') + '" data-act="car-open">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M5 16V11l2-5h10l2 5v5M3 16h18v2.5H3zM7 11h10"/><circle cx="7.5" cy="16" r="1.4"/><circle cx="16.5" cy="16" r="1.4"/></svg>' +
+      '<span>' + esc(carShort(ev)) + '</span></button>' : '';
     if (state.skin === 'studio') {
       return '<div class="sol-split"><div class="sol-txt">' +
         '<div class="sol-main"><span class="sol-pv mono">' + (f.pct == null ? '—' : Math.round(f.pct)) +
         '</span><span class="sol-u">%</span></div>' +
         (note ? '<div class="sol-note' + (note.tone ? ' is-' + note.tone : '') + (note.run ? ' is-run' : '') + '">' +
-          esc(note.text) + '</div>' : '') +
+          esc(note.text) + '</div>' : '') + car +
         '</div>' + solMiniFlow(f) + '</div>';
     }
     return '<div class="sol-main">' +
@@ -4504,7 +4518,7 @@
       '<span class="sol-u">kW</span></div>' +
       '<div class="sol-chips">' + pill + grid + '</div>' +
       (note ? '<div class="sol-note' + (note.tone ? ' is-' + note.tone : '') + (note.run ? ' is-run' : '') + '">' +
-        esc(note.text) + '</div>' : '');
+        esc(note.text) + '</div>' : '') + car;
   }
 
   /* The Studio skin's energy tile: the overlay's flow in miniature — solar
@@ -4684,6 +4698,14 @@
      plugged in or not (and at which current), a 10 % slider for how full
      the car is, and what filling it takes — from the house battery, the
      free window, and what the rest would cost from the grid. */
+  /* the energy tile's car button: the fewest words that say it */
+  function carShort(e) {
+    var c = (e && e.car) || {};
+    if (c.plugged) return c.amps + ' A' + (c.soc != null ? ' · ' + c.soc + '%' : '');
+    if (e && e.detected) return '~' + e.amps_now + ' A';
+    return c.soc != null ? c.soc + '%' : 'Car';
+  }
+
   function carLabel(e) {
     var c = (e && e.car) || {};
     if (c.plugged) return 'Car · ' + c.amps + ' A' + (c.soc != null ? ' · ~' + c.soc + '%' : '');
