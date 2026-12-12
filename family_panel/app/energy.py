@@ -749,7 +749,10 @@ def _tonight(config: dict, base: dict, fc, k, soc: float, at: datetime, until: d
     spare = avail - need
     hours = max(0.0, (until - at).total_seconds() / 3600)
     out = {"spare_kwh": round(spare, 1), "need_kwh": round(need, 1), "amps": None,
-           "all_night": False, "hours": None, "car_kwh": 0.0}
+           "all_night": False, "hours": None, "car_kwh": 0.0, "runs_out": None}
+    if spare < 0:
+        ro = _runs_out(base, fc, k, avail, 0, config, at, until)
+        out["runs_out"] = _hhmm(ro) if ro else None
     if spare <= 0.3:
         return out
     amps = _cfg_amps(config)

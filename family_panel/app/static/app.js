@@ -4440,6 +4440,24 @@
 
   /* ---- the compact tile ---- */
 
+  /* Will the battery run out before the sun (or free power) takes over?
+     From the planner: today's run to the evening plus tonight in the day,
+     tonight from now at night — the usual load for nights like this one. */
+  function batteryRunNote() {
+    var e = evNow();
+    if (!e || e.available_kwh == null && !e.outlook) return null;
+    var o = evOutlook(e);
+    if (o) {
+      if (o.low_at) return { tone: 'warn', run: 1, text: 'Runs out ~' + fmtTime(o.low_at) };
+      if (o.tonight && o.tonight.runs_out) return { tone: 'warn', run: 1, text: 'Runs out ~' + fmtTime(o.tonight.runs_out) };
+      return { tone: 'ok', run: 1, text: 'Lasts the night' };
+    }
+    if (e.free_now || e.solar_now) return { tone: 'ok', run: 1, text: 'Won’t run out' };
+    if (e.house_runs_out) return { tone: 'warn', run: 1, text: 'Runs out ~' + fmtTime(e.house_runs_out) };
+    if (e.until) return { tone: 'ok', run: 1, text: 'Lasts the night' };
+    return null;
+  }
+
   function solarTileBody(t) {
     var f = solarFlow(t);
     var batCls = f.charging ? ' is-chg' : (f.discharging ? ' is-dis' : '');
@@ -4459,13 +4477,13 @@
       grid = '<span class="sol-grid"><span class="d">grid idle</span></span>';
     }
 
-    var note = solarNote(f);
+    var note = f.dead ? null : (batteryRunNote() || solarNote(f));
     return '<div class="sol-main">' +
       '<span class="sol-sun' + (f.producing ? ' is-on' : '') + '">' + ICON.sun + '</span>' +
       '<span class="sol-pv mono">' + kwText(f.pv) + '</span>' +
       '<span class="sol-u">kW</span></div>' +
       '<div class="sol-chips">' + pill + grid + '</div>' +
-      (note ? '<div class="sol-note' + (note.tone ? ' is-' + note.tone : '') + '">' +
+      (note ? '<div class="sol-note' + (note.tone ? ' is-' + note.tone : '') + (note.run ? ' is-run' : '') + '">' +
         esc(note.text) + '</div>' : '');
   }
 

@@ -992,3 +992,14 @@ def test_on_a_schedule_filling_takes_days_and_only_charges_in_the_window():
     bands = {p["band"] for p in info["cloud"]["parts"]}
     assert bands <= {"shoulder", "free", "off-peak"}               # never peak: it stops at 3
     assert info["cloud"]["demand_cost"] == 0
+
+
+def test_tonight_says_when_the_battery_runs_out_if_it_will():
+    now = datetime(2026, 12, 4, 18, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=1.0)
+    base = energy.baseline(now, config=CFG)
+    until = now.replace(hour=6) + timedelta(days=1)
+    short = energy._tonight(CFG, base, None, None, 20, now, until)    # 3 kWh over reserve, ~12 needed
+    assert short["spare_kwh"] < 0 and short["runs_out"] and "18:00" < short["runs_out"] <= "23:59"
+    full = energy._tonight(CFG, base, None, None, 100, now, until)
+    assert full["spare_kwh"] > 0 and full["runs_out"] is None

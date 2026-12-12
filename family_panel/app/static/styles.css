@@ -2874,6 +2874,14 @@ ul, ol { list-style: none; }
 .sol-note.is-warn { color: var(--hero); font-weight: 700; }
 .sol-note.is-sun { color: var(--star); font-weight: 700; }
 .sol-note.is-ok { color: var(--ok); font-weight: 700; }
+/* the battery's run-out estimate: allowed two lines in the narrow tile */
+.sol-note.is-run { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+/* the 1024x600 wall: no room for four lines, and the estimate is the one
+   that matters — the grid figure is a tap away in the power-flow view */
+@media (max-height: 640px) {
+  .tile.is-solar:has(.sol-note.is-run) .sol-grid { display: none; }
+  .tile.is-solar .sol-note.is-run { margin-top: 0.25rem; }
+}
 
 .tile .t-pct { color: var(--ink-2); }
 .t-badge {
