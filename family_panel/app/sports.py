@@ -332,6 +332,22 @@ def _build_atp_rows(raw_rows: list[dict]) -> list[dict]:
     return out[:TOP_N]
 
 
+_DATE_KEYS = ("date", "lastUpdated", "updated", "asOf", "rankingDate", "updateDate")
+
+
+def _as_of(payload) -> str | None:
+    """The date the source says its table is from, if it says one at the top
+    level (ESPN's rankings resource carries one) — so the sheet can show
+    "rankings of 17 Nov" rather than leave "is this stale?" to guesswork."""
+    if not isinstance(payload, dict):
+        return None
+    for k in _DATE_KEYS:
+        v = payload.get(k)
+        if isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v):
+            return v[:10]
+    return None
+
+
 def _atp_rows_from(payload) -> list[dict]:
     """Convenience wrapper for tests and any source with no refs to resolve."""
     return _build_atp_rows(_find_rank_rows(payload))
@@ -381,6 +397,7 @@ def fetch_atp(cfg: dict | None = None) -> list[dict]:
                 continue
 
             payload = _unwrap_espn_collection(r.json(), TIMEOUT)
+            as_of = _as_of(payload)
             raw_rows = _find_rank_rows(payload)
             if not raw_rows:
                 attempts.append({"url": url, "result": "200, but no rankings "
@@ -402,7 +419,7 @@ def fetch_atp(cfg: dict | None = None) -> list[dict]:
 
             db.set_json_setting("sports:atp_raw",
                                 {"at": db.utc_now_iso(), "winner": url,
-                                 "tried": attempts,
+                                 "as_of": as_of, "tried": attempts,
                                  "sample_row": raw_rows[0] if raw_rows else None})
             return rows
         except Exception as e:                        # noqa: BLE001 - recorded
@@ -549,6 +566,12 @@ def refresh(cfg: dict | None = None) -> dict:
     out = {"updated_at": db.utc_now_iso()}
 
     out["atp"] = _fetch_one("atp", lambda: fetch_atp(cfg), prev.get("atp"))
+    # when it last tried (success or not) and the table's own date, so the
+    # sheet can tell "ATP hasn't published" apart from "the fetch is failing"
+    out["atp"]["checked_at"] = out["updated_at"]
+    raw = raw_debug() or {}
+    out["atp"]["as_of"] = raw.get("as_of") if not out["atp"]["error"] else \
+        (prev.get("atp") or {}).get("as_of")
     out["f1"] = {
         "drivers": _fetch_one("f1", fetch_f1, prev_f1.get("drivers")),
         "constructors": _fetch_one("f1_cons", fetch_f1_constructors,

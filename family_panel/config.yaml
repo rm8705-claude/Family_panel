@@ -5,7 +5,7 @@
 # together whenever you ship a change (see the repo's `ship` skill).
 name: "Family Panel"
 description: "Self-hosted family wall calendar: shared calendar, chores, lists, meal planner and Home Assistant tiles."
-version: "0.62.1"
+version: "0.63.0"
 slug: "family_panel"
 url: "https://github.com/rm8705-claude/family_panel"
 arch:
@@ -130,6 +130,12 @@ options:
     # "Brisbane Bin Day Sensor" (mark1foley) instead — GUI-configured in HA,
     # no YAML/secrets. Gets its own card between Weather and Chores, not a
     # tile in the Home row (see ha.py/app.js).
+    # A second house: add the integration again in HA for that address and a
+    # second bin_day tile here with its entity; both show in the one card,
+    # each under its label. e.g.
+    #   - entity: "binary_sensor.brisbane_bin_day_2"
+    #     label: "Graceville"
+    #     type: "bin_day"
     - entity: "binary_sensor.brisbane_bin_day"
       label: "Bin Day"
       type: "bin_day"

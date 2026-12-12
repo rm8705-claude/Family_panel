@@ -1777,11 +1777,18 @@
       '<div class="scroll">' + body + '</div></section>';
   }
 
+  /* One card for every bin_day tile — two houses, two rows, each under its
+     own label (the tile's label: "Mortlake", "Graceville"). */
   function binDayCard() {
-    var t = ((D.ha && D.ha.tiles) || []).filter(function (x) { return x.type === 'bin_day'; })[0];
-    var body = t ? tileBody(t) : '<div class="empty">' + waitingCopy('Bin day') + '</div>';
+    var ts = ((D.ha && D.ha.tiles) || []).filter(function (x) { return x.type === 'bin_day'; });
+    var body;
+    if (!ts.length) body = '<div class="empty">' + waitingCopy('Bin day') + '</div>';
+    else if (ts.length === 1) body = tileBody(ts[0]);
+    else body = ts.map(function (t) {
+      return '<div class="bin-house"><div class="bin-where">' + esc(t.label) + '</div>' + tileBody(t) + '</div>';
+    }).join('');
     return '<section class="card a-binday"><div class="card-head"><h2 class="lbl">' +
-      esc((t && t.label) || 'Bin Day') + '</h2></div>' + body + '</section>';
+      esc(ts.length === 1 ? ts[0].label : 'Bin Day') + '</h2></div>' + body + '</section>';
   }
 
   /* Copy for a panel that has finished booting but still has no data for a
@@ -2795,9 +2802,19 @@
       esc(label) + (err ? ' <span class="sp-stale">· last known</span>' : '') + '</div>';
   }
 
+  /* "Rankings of 17 Nov · checked 2:10 pm", or why it couldn't update and
+     since when — so a quiet table reads as quiet, not as broken */
+  function atpWhenHtml() {
+    var s = (D.sports && D.sports.atp) || {}, bits = [];
+    if (s.as_of) bits.push('Rankings of ' + new Date(s.as_of + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }));
+    if (s.error) bits.push('not updated since ' + (s.updated_at ? relTime(s.updated_at) : 'it started') + ' — ' + s.error.replace(/^atp: /, ''));
+    else if (s.checked_at) bits.push('checked ' + relTime(s.checked_at));
+    return bits.length ? '<p class="sp-when muted2' + (s.error ? ' is-err' : '') + '">' + esc(bits.join(' · ')) + '</p>' : '';
+  }
+
   function atpBlockHtml() {
     var rows = atpRows(), err = atpError();
-    return '<div class="sp-block">' + sportsSectionHead(ICON.tennis, 'ATP Rankings', err) +
+    return '<div class="sp-block">' + sportsSectionHead(ICON.tennis, 'ATP Rankings', err) + atpWhenHtml() +
       (rows.length ? sportsRowsHtml(rows) : sportsEmptyHtml(err)) + '</div>';
   }
 
@@ -2820,7 +2837,7 @@
       '<div class="np-label sp-head">Standings</div>' +
       '<div class="sp-blocks">' + atpBlockHtml() + f1BlockHtml() + '</div>' +
       '<p class="sp-note muted2">Movement is since the table last changed — ' +
-      'ATP publishes on Mondays, F1 after each race.</p>';
+      'ATP publishes on Mondays (frozen from the Finals in November to the first January events), F1 after each race.</p>';
   }
 
   function openSportsSheet() {
@@ -4897,28 +4914,67 @@
     return { f: f, line: line, line2: line2, grid: grid };
   }
 
+  /* The black screen keeps to four things: the battery and the live flows,
+     how long tonight lasts on the usual load, and how long the car can
+     charge before tonight is short. When the car card on the right is up
+     it already answers the car question, so that line steps aside. */
+  function saverLines() {
+    var p = powerSummary();
+    if (!p) return null;
+    var e = evNow(), o = evOutlook(e), night = '', car = '';
+    if (e && o) {
+      var t = o.tonight || {};
+      if (o.low_at) night = 'Runs low ~' + fmtTime(o.low_at) + ' today';
+      else if (t.spare_kwh != null && t.spare_kwh < 0) {
+        night = 'Tonight: ~' + o.soc + '% at ' + fmtTime(o.evening) + ' · ~' + Math.round(-t.spare_kwh) + ' kWh short before the sun';
+      } else {
+        night = 'Tonight: ~' + o.soc + '% at ' + fmtTime(o.evening) + ' · lasts until the sun' +
+          (t.spare_kwh != null ? ' · ' + Math.max(0, t.spare_kwh).toFixed(0) + ' kWh spare' : '');
+      }
+      car = t.amps == null ? 'Car: no spare tonight — charge free in the window'
+        : 'Car tonight: ' + (t.all_night ? t.amps + ' A all night' : t.amps + ' A for ~' + hrsTxt(t.hours));
+    } else if (e && e.available_kwh != null) {
+      var to = (e.until_reason === 'free power' ? 'free power at ' : 'the sun at ') + fmtTime(e.until);
+      if (e.free_now) night = 'Free power until ' + fmtTime(e.free_until);
+      else if (e.solar_now) night = 'Running on solar';
+      else if (e.house_runs_out) {
+        night = 'Runs low ~' + fmtTime(e.house_runs_out) + ' at the usual' +
+          (e.plan_kw != null ? ' ~' + e.plan_kw.toFixed(1) + ' kW' : '') + ' — short of ' + to;
+      } else {
+        night = 'Lasts until ' + to + (e.spare_kwh != null ? ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare' : '');
+      }
+      var sug = (e.options || []).filter(function (x) { return x.amps === e.suggest; })[0];
+      if (!e.free_now && !e.solar_now) {
+        car = !sug || !sug.hours ? 'Car: no spare tonight'
+          : (sug.all_night ? 'Car: ' + sug.amps + ' A all night' : 'Car: ' + sug.amps + ' A for ~' + hrsTxt(sug.hours) + ' · stop by ' + fmtTime(sug.stop_by));
+      }
+    }
+    if (evCardState()) car = '';
+    return { f: p.f, grid: p.grid, night: night, car: car };
+  }
+
   function paintPowerCard() {
     var host = byId('svPower');
     if (!host) return;
-    var p = powerSummary();
+    var p = saverLines();
     if (!p) { host.hidden = true; return; }
     var pct = p.f.pct != null ? Math.round(p.f.pct) : null;
     host.innerHTML = '<div class="svp-row">' +
       '<span class="svp-bat mono">' + (pct != null ? pct + '%' : '–') + '</span>' +
       '<span class="svp-bar"><i style="width:' + (pct || 0) + '%"></i></span>' +
       '<span class="svp-figs mono">Solar ' + kw(p.f.pv) + ' · House ' + kw(p.f.load) + ' · Grid ' + p.grid + ' kW</span></div>' +
-      (p.line ? '<div class="svp-line">' + esc(p.line) + '</div>' : '') +
-      (p.line2 ? '<div class="svp-line svp-busy">' + esc(p.line2) + '</div>' : '');
+      (p.night ? '<div class="svp-line">' + esc(p.night) + '</div>' : '') +
+      (p.car ? '<div class="svp-line">' + esc(p.car) + '</div>' : '');
     host.hidden = false;
   }
 
   function paintSleepPower() {
     var host = byId('sleepPower');
     if (!host) return;
-    var p = powerSummary();
+    var p = saverLines();
     if (!p) { host.hidden = true; return; }
     var pct = p.f.pct != null ? Math.round(p.f.pct) + '%' : '–';
-    host.textContent = 'Battery ' + pct + (p.line ? ' · ' + p.line : '') + (p.line2 ? ' · ' + p.line2 : '');
+    host.textContent = 'Battery ' + pct + (p.night ? ' · ' + p.night : '');
     host.hidden = false;
   }
 
@@ -4932,8 +4988,6 @@
   function paintMusicCard() {
     var host = byId('svMusic');
     if (!host) return;
-    var evCard = byId('svEv');
-    if (evCard && !evCard.hidden) { host.hidden = true; return; }
     var list = mediaTiles();
     var groups = list.length ? sonosGroups(list).filter(function (g) {
       return g.some(function (t) { return t.attrs && t.attrs.playing; });
@@ -4979,8 +5033,11 @@
       var sky = (c.rain_near ? 'Rain within 25 km' : '') +
         (c.sun_short_now ? (c.rain_near ? ' · ' : '') + 'sun not covering it now' :
           (c.sun_short_at ? (c.rain_near ? ' · ' : '') + 'sun drops below it ~' + fmtTime(c.sun_short_at) : ''));
+      var ct = c.tonight || {};
+      var more = ct.amps == null ? 'then stop for tonight'
+        : (ct.all_night ? 'then ' + ct.amps + ' A all night' : 'then ' + ct.amps + ' A for ~' + hrsTxt(ct.hours) + ' more');
       if (c.ok) return { cls: c.rain_near ? '' : 'is-ok', k: head, big: 'Fine until sunset ✓',
-                         sub: '~' + c.soc + '% by ' + fmtTime(c.evening) + ' · tonight still covered', sub2: sky };
+                         sub: '~' + c.soc + '% by ' + fmtTime(c.evening) + ' · ' + more, sub2: sky };
       return { cls: 'is-warn', k: head, big: c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) : 'Unplug now',
                sub: 'to keep tonight covered' + (c.stop_by ? '' : ' — the battery is needed'), sub2: sky };
     }
@@ -5010,6 +5067,8 @@
     var host = byId('svEv');
     if (!host) return;
     var c = evCardState();
+    var mus = byId('svMusic');
+    if (mus) mus.classList.toggle('is-compact', !!c);      // both fit: the music shrinks
     if (!c) { host.hidden = true; return; }
     host.className = 'sv-ev ' + c.cls;
     host.innerHTML = evCardHtml(c);
@@ -9686,6 +9745,10 @@
         entity: 'fan.bedroom_dyson', label: 'Dyson', type: 'fan', allow_action: true,
         state: 'on', attrs: { on: true, percentage: 40, oscillating: true, preset_mode: 'auto' }
       },
+      { entity: 'binary_sensor.bin_a', label: 'Mortlake', type: 'bin_day', state: 'off',
+        attrs: { due: false, bins: ['Red', 'Yellow'], day: 'Tuesday', approx_time: '6am' } },
+      { entity: 'binary_sensor.bin_b', label: 'Graceville', type: 'bin_day', state: 'off',
+        attrs: { due: false, bins: ['Red', 'Green'], day: 'Thursday', approx_time: null } },
       /* Sungrow SH + SBR: a sunny Brisbane afternoon — the roof carrying the
          house, topping the battery up and still selling nearly 3 kW back.
          attrs follow API.md: watts, battery_w +ve = charging, grid_w +ve =

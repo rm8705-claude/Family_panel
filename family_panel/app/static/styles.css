@@ -1421,6 +1421,11 @@ ul, ol { list-style: none; }
   color: #FFFFFF;
 }
 .sv-music[hidden] { display: none; }
+/* with the car card up too, both fit the column */
+.sv-music.is-compact .svm-art { width: 7rem; height: 7rem; }
+.sv-music.is-compact .svm-art svg { width: 2.5rem; height: 2.5rem; }
+.sv-music.is-compact .svm-t { font-size: 2rem; -webkit-line-clamp: 1; }
+.sv-music.is-compact .svm-a { font-size: 1.25rem; }
 .svm-row { display: flex; align-items: center; gap: 1.25rem; min-width: 0; }
 .svm-art {
   position: relative;
@@ -1840,6 +1845,10 @@ ul, ol { list-style: none; }
   flex: none;
 }
 .bin-icon-img { height: 3.25rem; width: auto; display: block; }
+.bin-house + .bin-house { margin-top: 0.625rem; padding-top: 0.625rem; border-top: 1px solid var(--hair); }
+.bin-where { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 0.125rem; }
+/* two houses in the card: smaller bins so both fit */
+.bin-house .bin-icon-img { height: 2.5rem; }
 .a-chores   { grid-area: chores; }
 /* the fade only belongs there when there is genuinely more list below —
    applied unconditionally it dims the last row of a list that already fits */
@@ -6227,3 +6236,7 @@ html[data-theme="night"] select.inp {
   .car-seg { grid-template-columns: 1fr 1fr; }
   .car-fig { grid-template-columns: 1fr; gap: 0.125rem; }
 }
+
+/* ATP: the table's date and when it was last checked */
+.sp-when { margin: -0.25rem 0 0.5rem; font-size: 0.8125rem; }
+.sp-when.is-err { color: var(--warn, #B7791F); }
