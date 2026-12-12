@@ -6614,3 +6614,25 @@ html[data-skin="studio"] .sv-next.is-trip .tc-big { font-weight: 600; }
   html[data-skin="studio"] .svm-art { width: 6rem; height: 6rem; }
   html[data-skin="studio"] .svm-t { font-size: 1.75rem; }
 }
+
+/* ---- the car sheet: three figures, then one short line each ---- */
+.car-soc-val { font-weight: 500; font-size: 2rem; letter-spacing: -0.02em; }
+.car-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--hair); }
+.car-st { display: flex; flex-direction: column; min-width: 0; padding: 0 1rem; }
+.car-st:first-child { padding-left: 0; }
+.car-st + .car-st { border-left: 1px solid var(--hair); }
+.car-stats .car-k, .car-line .car-k { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+.car-big { margin-top: 0.375rem; font-size: 1.875rem; font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; color: var(--ink); }
+.car-s { margin-top: 0.25rem; font-size: 0.875rem; color: var(--ink-3); }
+.car-lines { margin-top: 1.25rem; }
+.car-line { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: baseline; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--hair); }
+.car-line .car-v { font-size: 1.0625rem; color: var(--ink); }
+.car-line .car-v.is-ok { color: var(--ok); }
+.car-line .car-v.is-warn { color: var(--warn); }
+html[data-skin="studio"] .car-opt { border-radius: 10px; }
+html[data-skin="studio"] .car-warn { background: none; border: 0; padding: 0; color: var(--warn); font-weight: 600; }
+@media (max-width: 700px) {
+  .car-big { font-size: 1.375rem; }
+  .car-st { padding: 0 0.625rem; }
+  .car-line { grid-template-columns: 7rem minmax(0, 1fr); }
+}

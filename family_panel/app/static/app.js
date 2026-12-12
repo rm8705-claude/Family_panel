@@ -4702,87 +4702,69 @@
       amps.map(function (a) {
         return '<button class="car-opt' + (on === a ? ' is-on' : '') + '" data-act="car-plug" data-amps="' + a + '">' + a + ' A</button>';
       }).join('') + '</div>' +
-      (!c.plugged && e.detected ? '<p class="car-note">The load looks like the car at ~' + esc(e.amps_now) +
-        ' A — tap the current to confirm, or Not plugged in.</p>' : '');
+      (!c.plugged && e.detected ? '<p class="car-note">Looks plugged in at ~' + esc(e.amps_now) + ' A — tap to confirm.</p>' : '');
     var val = c.soc != null ? Math.min(95, Math.max(5, Math.round(c.soc / 5) * 5)) : 50;
-    var slider = '<div class="car-soc"><div class="car-soc-head"><span class="lbl">How full is the car?</span>' +
+    var slider = '<div class="car-soc"><div class="car-soc-head"><span class="lbl">Car battery</span>' +
       '<span class="car-soc-val mono" id="carSocVal">' + (c.soc != null ? '~' + c.soc + '%' : val + '%?') + '</span></div>' +
       '<input type="range" class="car-range" id="carSoc" min="5" max="95" step="5" value="' + val + '">' +
       '<div class="car-ticks mono">' + [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95].map(function (x) { return '<span>' + (x % 10 ? '·' : x) + '</span>'; }).join('') + '</div>' +
-      (c.plugged && c.soc_said != null && c.soc !== Math.round(c.soc_said) ? '<p class="car-note">Moving up as it charges — set it again whenever you check the car.</p>' : '') +
+      (c.plugged && c.soc_said != null && c.soc !== Math.round(c.soc_said) ? '<p class="car-note">Rising as it charges.</p>' : '') +
       '</div>';
     var figs = '';
     if (c.to_full_kwh != null) {
+      /* three figures, then one short line each — no sentences */
       var hf = c.hours_full || {};
-      var rows = [
-        ['To full', c.to_full_kwh.toFixed(1) + ' kWh from the wall'],
-        c.days_full ? ['Time', amps.slice().reverse().map(function (a) {
-          var d = c.days_full[a];
-          return d != null ? (d <= 1 ? hrsShort(hf[a]) : '~' + Math.ceil(d) + ' days') + ' at ' + a + ' A' : '';
-        }).filter(Boolean).join(' · ') + ' (' + schedTxt(c.schedule) + ')']
-        : ['Time', amps.slice().reverse().map(function (a) { return hf[a] != null ? hrsShort(hf[a]) + ' at ' + a + ' A' : ''; }).filter(Boolean).join(' · ')],
-        [c.schedule ? 'House battery spare' : 'House battery tonight', c.battery_kwh > 0 ? c.battery_kwh.toFixed(1) + ' kWh (~' + c.battery_pct + '% of the car)' : 'nothing spare'],
-        ['Free window', 'up to ' + c.free_day_kwh.toFixed(1) + ' kWh a day' + (c.free_days ? ' — ~' + Math.ceil(c.free_days) + ' days for the rest' : '')],
-        ['If cloud comes over', carCloudTxt(c)],
-        ['All from the grid', '$' + c.full_cost.toFixed(2)],
-        ['Grid price', carBandsTxt(c)]
-      ];
+      var at = c.plugged ? c.amps : amps[amps.length - 1];
+      var d = c.days_full ? c.days_full[at] : null;
+      var time = d != null ? (d <= 1 ? hrsShort(hf[at]) : '~' + Math.ceil(d) + ' days')
+        : (hf[at] != null ? hrsShort(hf[at]) : '–');
+      var stat = function (k, v, s) {
+        return '<div class="car-st"><span class="car-k">' + esc(k) + '</span><span class="car-big mono">' + esc(v) +
+          '</span><span class="car-s">' + esc(s) + '</span></div>';
+      };
       var cl = c.cloud || {};
-      if (cl.demand_cost > 0) rows.push(['Peak hours', 'still charging after ' + carPeakFrom(c) +
-        ' — the grid draw then sets the month\u2019s demand charge, up to ~$' + cl.demand_cost.toFixed(2) +
-        '. Unplug for 4–9 pm unless the battery or sun covers it.']);
-      figs = '<div class="car-figs">' + rows.map(function (r) {
-        return '<div class="car-fig' + ((r[0] === 'If cloud comes over' && c.import_kwh > 0) || r[0] === 'Peak hours' ? ' is-warn' : '') + '"><span class="car-k">' +
-          esc(r[0]) + '</span><span class="car-v">' + esc(r[1]) + '</span></div>';
-      }).join('') + '</div>';
+      var lines = [];
+      lines.push(['Free power', 'up to ' + c.free_day_kwh.toFixed(1) + ' kWh a day', '']);
+      lines.push(['House battery', c.battery_kwh > 0 ? c.battery_kwh.toFixed(1) + ' kWh spare' : 'nothing spare', '']);
+      var cloudy = c.cloud ? cl.grid_kwh > 0 : c.import_kwh > 0;
+      var cloudCost = c.cloud ? cl.cost : c.import_cost;
+      lines.push(['If cloudy', cloudy ? '≈ $' + cloudCost.toFixed(2) + ' from the grid' : 'nothing from the grid', cloudy ? 'warn' : 'ok']);
+      var bd = c.bands || [];
+      if (bd.length) {
+        var nb = bd[0], ch = bd.slice(1).filter(function (x) { return x.c < nb.c; })[0];
+        lines.push(['Price now', (BAND_TXT[nb.band] || nb.band) + (nb.c > 0 ? ' ' + cents(nb.c) : '') +
+          (ch ? ' · ' + (ch.band === 'free' ? 'free' : 'cheaper') + ' from ' + hm(ch.from) : ''), '']);
+      }
+      if (cl.demand_cost > 0) lines.push(['Peak 4–9 pm', 'unplug — demand charge up to ~$' + cl.demand_cost.toFixed(2), 'warn']);
+      figs = '<div class="car-stats">' +
+        stat('To full', c.to_full_kwh.toFixed(1) + ' kWh', '') +
+        stat('Time', time, 'at ' + at + ' A' + (c.schedule ? ', ' + schedTxt(c.schedule) : '')) +
+        stat('All from grid', '$' + c.full_cost.toFixed(2), '') + '</div>' +
+        '<div class="car-lines">' + lines.map(function (l) {
+          return '<div class="car-line"><span class="car-k">' + esc(l[0]) + '</span>' +
+            '<span class="car-v' + (l[2] ? ' is-' + l[2] : '') + '">' + esc(l[1]) + '</span></div>';
+        }).join('') + '</div>';
     } else {
-      figs = '<p class="car-note">Set how full the car is to see what filling it takes and costs.</p>';
+      figs = '<p class="car-note">Set how full the car is to see what filling it takes.</p>';
     }
     var warn = carWarnLine(e);
     return seg + (warn ? '<p class="car-warn">' + esc(warn) + '</p>' : '') + slider + figs +
-      '<div class="car-test"><button class="btn sm ghost" data-act="car-notify-test">Send a test alert to my phone</button></div>';
+      '<div class="car-test"><button class="btn sm ghost" data-act="car-notify-test">Test phone alert</button></div>';
   }
 
   /* grid prices by time of day (energy.car_info: cloud.parts, bands) */
   var BAND_TXT = { battery: 'house battery', free: 'free', 'off-peak': 'off-peak', shoulder: 'shoulder', peak: 'peak' };
   function cents(c) { return (Math.round(c * 10) / 10).toString().replace(/\.0$/, '') + 'c'; }
   function hm(s) { return s ? fmtTime(s) : ''; }
-  function carCloudTxt(c) {
-    var cl = c.cloud;
-    if (!cl) return c.import_kwh > 0 ? c.import_kwh.toFixed(1) + ' kWh from the grid ≈ $' + c.import_cost.toFixed(2) : 'nothing from the grid';
-    var bits = (cl.parts || []).map(function (p) {
-      return p.kwh.toFixed(1) + ' kWh ' + BAND_TXT[p.band] + (p.cost > 0 ? ' (' + cents(p.c) + ') $' + p.cost.toFixed(2) : '');
-    });
-    var head = cl.grid_kwh > 0 ? '≈ $' + cl.cost.toFixed(2) + ' from the grid' : 'nothing from the grid';
-    return head + (bits.length ? ' — ' + bits.join(' · ') : '') + ' · full ~' + hm(cl.done_at) + (cl.done_days ? (cl.done_days === 1 ? ' tomorrow' : ' in ' + cl.done_days + ' days') : '');
-  }
-  function carBandsTxt(c) {
-    var b = c.bands || [];
-    if (!b.length) return c.rate_c + 'c a kWh';
-    var now = b[0];
-    var s = 'now ' + BAND_TXT[now.band] + (now.c > 0 ? ' ' + cents(now.c) : '') + (now.until ? ' to ' + hm(now.until) : '');
-    var cheaper = b.slice(1).filter(function (x) { return x.c < now.c; })[0];
-    if (cheaper) s += ' · cheaper from ' + hm(cheaper.from) + ': ' + BAND_TXT[cheaper.band] + (cheaper.c > 0 ? ' ' + cents(cheaper.c) : '');
-    var free = b.filter(function (x) { return x.band === 'free'; })[0];
-    if (free && free !== cheaper && now.band !== 'free') s += ' · free ' + hm(free.from) + '–' + hm(free.until);
-    return s;
-  }
-  function carPeakFrom(c) {
-    var p = (c.bands || []).filter(function (x) { return x.band === 'peak'; })[0];
-    return p ? hm(p.from) : '4 pm';
-  }
-
   /* daytime, car on: the cloud / rain heads-up in one line */
   function carWarnLine(e) {
     var o = evOutlook(e), c = o && o.car;
     if (!c || !e.detected) return '';
-    var bits = [];
-    if (c.rain_near) bits.push('Rain within 25 km on the radar');
-    if (c.sun_short_now) bits.push('the sun isn’t covering the house and the car right now');
-    else if (c.sun_short_at) bits.push('the sun drops below the house and the car about ' + fmtTime(c.sun_short_at));
-    var s = bits.join(' — ');
-    if (!c.ok) s += (s ? '. ' : '') + (c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) + ' to keep tonight covered.' : 'Unplug now to keep tonight covered.');
-    return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+    if (!c.ok) return c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) : 'Unplug now — tonight needs the battery';
+    if (c.rain_near) return 'Rain nearby';
+    if (c.sun_short_now) return 'Sun not covering it right now';
+    if (c.sun_short_at) return 'Sun drops below it ~' + fmtTime(c.sun_short_at);
+    return '';
   }
 
   function openCarSheet() {
