@@ -4991,11 +4991,11 @@
     var e = evNow(), o = evOutlook(e), night = '', car = '';
     if (e && o) {
       var t = o.tonight || {};
-      if (o.low_at) night = 'Runs low ~' + fmtTime(o.low_at) + ' today';
+      if (o.low_at) night = 'Battery runs out ~' + fmtTime(o.low_at) + ' today';
       else if (t.spare_kwh != null && t.spare_kwh < 0) {
-        night = 'Tonight: ~' + o.soc + '% at ' + fmtTime(o.evening) + ' · ~' + Math.round(-t.spare_kwh) + ' kWh short before the sun';
+        night = 'Battery runs out ~' + (t.runs_out ? fmtTime(t.runs_out) : 'before the sun') + ' tonight · ~' + o.soc + '% at ' + fmtTime(o.evening);
       } else {
-        night = 'Tonight: ~' + o.soc + '% at ' + fmtTime(o.evening) + ' · lasts until the sun' +
+        night = 'Battery lasts the night · ~' + o.soc + '% at ' + fmtTime(o.evening) +
           (t.spare_kwh != null ? ' · ' + Math.max(0, t.spare_kwh).toFixed(0) + ' kWh spare' : '');
       }
       car = e.car_schedule ? carWindowTxt(e, o)
@@ -5006,10 +5006,10 @@
       if (e.free_now) night = 'Free power until ' + fmtTime(e.free_until);
       else if (e.solar_now) night = 'Running on solar';
       else if (e.house_runs_out) {
-        night = 'Runs low ~' + fmtTime(e.house_runs_out) + ' at the usual' +
+        night = 'Battery runs out ~' + fmtTime(e.house_runs_out) + ' at the usual' +
           (e.plan_kw != null ? ' ~' + e.plan_kw.toFixed(1) + ' kW' : '') + ' — short of ' + to;
       } else {
-        night = 'Lasts until ' + to + (e.spare_kwh != null ? ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare' : '');
+        night = 'Battery lasts the night — until ' + to + (e.spare_kwh != null ? ' · ' + Math.max(0, e.spare_kwh).toFixed(0) + ' kWh spare' : '');
       }
       var sug = (e.options || []).filter(function (x) { return x.amps === e.suggest; })[0];
       if (e.car_schedule && !e.free_now && !e.solar_now) car = overnightOffer(e, sug);
