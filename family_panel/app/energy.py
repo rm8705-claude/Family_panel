@@ -721,11 +721,12 @@ def _nowcast(fc, k_am, k_pm, recent: list) -> float:
 
 def _run_day(base: dict, pv_at, config: dict, soc: float, start: datetime, free,
              extra_kw: float = 0.0, car_kw: float = 0.0, car_until: datetime | None = None,
-             car_from: datetime | None = None) -> dict:
+             car_from: datetime | None = None, car_gap: tuple | None = None) -> dict:
     """The battery from `start` to the evening hand-over, 5 minutes at a
     time. The sun serves the house first; what's over charges the battery
     (then goes to the grid once it's full); a shortfall comes out of the
-    battery, except in the free window (the Sungrow leaves it alone then)."""
+    battery, except in the free window (the Sungrow leaves it alone then,
+    and the car's draw there is free grid power, not the battery's sun)."""
     cap, res = _capacity(config), _reserve(config)
     e, floor = soc / 100 * cap, res / 100 * cap
     t, run, export, full_at, low_at = start, 0, 0.0, None, None
@@ -734,8 +735,11 @@ def _run_day(base: dict, pv_at, config: dict, soc: float, start: datetime, free,
     while t < stop:
         pv = pv_at(t) / 1000
         usual = _kw_at(base, t)
-        load = usual + extra_kw + (car_kw if car_until and t < car_until and
-                                   (car_from is None or t >= car_from) else 0.0)
+        # in the free window the car runs on free grid power: the battery
+        # keeps the sun (the panel already sends the car there to charge)
+        car_on = car_until and t < car_until and (car_from is None or t >= car_from) and not free(t) \
+            and not (car_gap and car_gap[0] <= t < car_gap[1])
+        load = usual + extra_kw + (car_kw if car_on else 0.0)
         net = pv - load
         if net >= 0:
             put = min(max(0.0, cap - e), net * CHARGE_EFF * h)
@@ -931,6 +935,17 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
                     car["stop_by"] = _hhmm(t)
                     break
                 t -= timedelta(minutes=15)
+            # stopping before the free window is a pause, not the end of the
+            # day: from its start the car is on free power again, and maybe
+            # on past it while the sun still has some over
+            if car["stop_by"] and t < f0 < car_end:
+                gap = (t, f0)
+                u = car_end
+                while u > f1 and not car_ok(_run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw,
+                                                     car_until=u, car_gap=gap)):
+                    u -= timedelta(minutes=15)
+                car["pause"] = {"from": _hhmm(t), "to": _hhmm(f0), "until": _hhmm(max(u, min(f1, car_end))),
+                                "free_until": _hhmm(f1)}
         out["car"] = car
     elif not free_now and day["full_at"] and day["export_kwh"] >= 1.0 and \
             (not sch or sch[0] <= now < sch[1]):

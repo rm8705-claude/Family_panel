@@ -4757,10 +4757,17 @@
   function cents(c) { return (Math.round(c * 10) / 10).toString().replace(/\.0$/, '') + 'c'; }
   function hm(s) { return s ? fmtTime(s) : ''; }
   /* daytime, car on: the cloud / rain heads-up in one line */
+  /* stopping before the free window is a pause: back on from its start */
+  function carPauseTxt(c) {
+    var pz = c && c.pause;
+    if (!pz) return '';
+    return 'Off ' + fmtTime(pz.from) + '–' + fmtTime(pz.to) + ', then on till ' + fmtTime(pz.until) +
+      (pz.until === pz.free_until ? ' (free)' : '');
+  }
   function carWarnLine(e) {
     var o = evOutlook(e), c = o && o.car;
     if (!c || !e.detected) return '';
-    if (!c.ok) return c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) : 'Unplug now — tonight needs the battery';
+    if (!c.ok) return c.pause ? carPauseTxt(c) : c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) : 'Unplug now — tonight needs the battery';
     if (c.rain_near) return 'Rain nearby';
     if (c.sun_short_now) return 'Sun not covering it right now';
     if (c.sun_short_at) return 'Sun drops below it ~' + fmtTime(c.sun_short_at);
@@ -4876,6 +4883,7 @@
       var c = o.car;
       if (e.detected && c) {
         if (c.ok) return ['ok', 'Charging ' + c.amps + ' A · fine until sunset'];
+        if (c.pause) return ['warn', carPauseTxt(c)];
         if (c.stop_by) return ['warn', 'Unplug by ' + fmtTime(c.stop_by)];
         return ['warn', 'Unplug now — tonight needs the battery'];
       }
@@ -5112,6 +5120,8 @@
       if (c.ok) return { cls: c.rain_near ? '' : 'is-ok', k: head,
                          big: e.car_schedule && c.until ? 'Fine until ' + fmtTime(c.until) + ' ✓' : 'Fine until sunset ✓',
                          sub: '~' + c.soc + '% by ' + fmtTime(c.evening) + ' · ' + more, sub2: sky };
+      if (c.pause) return { cls: 'is-warn', k: head, big: 'Off ' + fmtTime(c.pause.from) + '–' + fmtTime(c.pause.to),
+                            sub: 'then on till ' + fmtTime(c.pause.until) + (c.pause.until === c.pause.free_until ? ' (free power)' : ''), sub2: sky };
       return { cls: 'is-warn', k: head, big: c.stop_by ? 'Unplug by ' + fmtTime(c.stop_by) : 'Unplug now',
                sub: 'to keep tonight covered' + (c.stop_by ? '' : ' — the battery is needed'), sub2: sky };
     }

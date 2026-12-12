@@ -1062,3 +1062,29 @@ def test_morning_car_is_not_blamed_for_a_night_that_is_short_anyway():
     assert o["full_at"]                                   # the sun fills it anyway
     assert o["tonight"]["spare_kwh"] < 0.3                # tonight short without the car too
     assert o["car"]["ok"] and o["car"]["stop_by"] is None
+
+
+
+def _car_morning(load_kw, k=6.0):
+    now = datetime(2026, 12, 5, 7, 20, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now, k=k, load_kw=load_kw)
+    rows = energy._rows(now - timedelta(weeks=8))
+    base = energy.baseline(now, config=CFG, rows=rows)
+    return energy.outlook(CFG, 26, now, base, rows, fc, energy.roof_factor(fc, now), {"amps": 10}, False)
+
+
+def test_free_window_car_doesnt_take_the_batterys_sun():
+    # 7:20 am, a low battery filling, the car on at 10 A, no schedule. Grid
+    # power is free 11-2: the car costs the battery nothing then, so it
+    # mustn't be told to unplug in the middle of it (it used to say 12:55).
+    c = _car_morning(1.2)["car"]
+    assert not c["ok"] and c["stop_by"] >= "14:00" and "pause" not in c
+
+
+def test_car_stopping_before_the_free_window_is_a_pause():
+    # The morning sun can't carry the car and fill the battery: off until
+    # the free window opens, then back on - not "unplug" for the day.
+    c = _car_morning(1.4)["car"]
+    assert c["stop_by"] < "11:00"
+    p = c["pause"]
+    assert p["from"] == c["stop_by"] and p["to"] == "11:00" and p["until"] >= "14:00" and p["free_until"] == "14:00"
