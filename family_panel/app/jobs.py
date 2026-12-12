@@ -240,6 +240,14 @@ UPDATE_REPO = "rm8705-claude/family_panel"
 _WATCH = {"etag": None, "sha": None, "quiet_until": 0.0}
 
 
+def update_quiet(now: datetime | None = None) -> bool:
+    """No update checks when nobody pushes: midnight to 8 am every night,
+    and 8 am to 6 pm on weekdays (Brisbane time). A push then lands at the
+    next open minute — 8 am on a weekend, 6 pm on a weekday."""
+    now = now or datetime.now(db.LOCAL_TZ)
+    return now.hour < 8 or (now.weekday() < 5 and now.hour < 18)
+
+
 def self_update(config: dict) -> None:
     """Every 15 minutes: have the Supervisor re-read the add-on repo and, if
     GitHub has a newer version than the one running, install it — the same
@@ -248,7 +256,7 @@ def self_update(config: dict) -> None:
     turns it off; outside the add-on (no SUPERVISOR_TOKEN) it does nothing."""
     import os
     token = os.environ.get("SUPERVISOR_TOKEN")
-    if not token or config.get("auto_update") is False:
+    if not token or config.get("auto_update") is False or update_quiet():
         return
     h = {"Authorization": f"Bearer {token}"}
     try:
@@ -281,7 +289,7 @@ def watch_github(config: dict) -> None:
     full self_update runs straight away (the 15-minute one stays as the
     backstop). Same switches as self_update."""
     import os
-    if not os.environ.get("SUPERVISOR_TOKEN") or config.get("auto_update") is False:
+    if not os.environ.get("SUPERVISOR_TOKEN") or config.get("auto_update") is False or update_quiet():
         return
     if time.time() < _WATCH["quiet_until"]:
         return

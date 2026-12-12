@@ -919,6 +919,7 @@ def test_notify_sends_to_each_phone(monkeypatch):
 
 def test_self_update_installs_only_when_github_is_newer(monkeypatch):
     import jobs
+    monkeypatch.setattr(jobs, "update_quiet", lambda now=None: False)
     calls = []
 
     class R:
@@ -948,6 +949,7 @@ def test_self_update_installs_only_when_github_is_newer(monkeypatch):
 
 def test_watch_github_updates_as_soon_as_main_moves(monkeypatch):
     import jobs
+    monkeypatch.setattr(jobs, "update_quiet", lambda now=None: False)
     jobs._WATCH.update(etag=None, sha=None, quiet_until=0.0)
     ran, sent = [], []
 
@@ -968,6 +970,15 @@ def test_watch_github_updates_as_soon_as_main_moves(monkeypatch):
     assert len(sent) == 4
     jobs.watch_github({"auto_update": False})
     assert len(sent) == 4
+
+
+
+def test_no_update_checks_overnight_or_in_weekday_working_hours():
+    import jobs
+    at = lambda d, h: datetime(2026, 12, d, h, 0, tzinfo=db.LOCAL_TZ)   # 7 Dec 2026 is a Monday
+    assert jobs.update_quiet(at(7, 3)) and jobs.update_quiet(at(7, 9)) and jobs.update_quiet(at(11, 17))
+    assert not jobs.update_quiet(at(7, 18)) and not jobs.update_quiet(at(7, 23))
+    assert jobs.update_quiet(at(12, 7)) and not jobs.update_quiet(at(12, 8)) and not jobs.update_quiet(at(13, 14))
 
 
 SCH = {**CFG, "car_schedule": "10:00-15:00"}
