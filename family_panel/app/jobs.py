@@ -234,6 +234,10 @@ def car_notify(config: dict) -> None:
 
 SUPERVISOR = "http://supervisor"
 UPDATE_EVERY_MIN = 15
+# The public repo Home Assistant installs the add-on from: watched once a
+# minute so a push lands on the wall in a minute or two, not up to 15.
+UPDATE_REPO = "rm8705-claude/family_panel"
+_WATCH = {"etag": None, "sha": None, "quiet_until": 0.0}
 
 
 def self_update(config: dict) -> None:
@@ -268,6 +272,39 @@ def self_update(config: dict) -> None:
     except Exception as e:
         log.warning("auto-update check failed: %s", e)
         db.mark_sync("auto_update", False, str(e)[:200])
+
+
+def watch_github(config: dict) -> None:
+    """Every minute: has main moved on GitHub? Asks for the newest commit
+    with the last answer's ETag, so an unchanged repo is a cheap 304 that
+    GitHub doesn't count against its hourly limit. When it moves, the
+    full self_update runs straight away (the 15-minute one stays as the
+    backstop). Same switches as self_update."""
+    import os
+    if not os.environ.get("SUPERVISOR_TOKEN") or config.get("auto_update") is False:
+        return
+    if time.time() < _WATCH["quiet_until"]:
+        return
+    h = {"Accept": "application/vnd.github.sha", "User-Agent": "family-panel"}
+    if _WATCH["etag"]:
+        h["If-None-Match"] = _WATCH["etag"]
+    try:
+        r = requests.get(f"https://api.github.com/repos/{UPDATE_REPO}/commits/main", headers=h, timeout=15)
+    except requests.RequestException as e:
+        log.debug("update watch: %s", e)
+        return
+    if r.status_code == 304:
+        return
+    if r.status_code in (403, 429):
+        _WATCH["quiet_until"] = time.time() + 15 * 60      # rate-limited: back off
+        return
+    if r.status_code != 200:
+        return
+    sha, first = r.text.strip(), _WATCH["sha"] is None
+    _WATCH.update(etag=r.headers.get("ETag"), sha=sha)
+    if not first:
+        log.info("update watch: main is now %s", sha[:7])
+        self_update(config)
 
 
 def sample_energy(config: dict) -> None:
@@ -408,6 +445,7 @@ def start(config: dict) -> BackgroundScheduler:
     add("energy", sample_energy, 5)
     # new versions from GitHub, installed without a trip to Home Assistant
     add("auto_update", self_update, UPDATE_EVERY_MIN)
+    add("update_watch", watch_github, 1)
     add("ha", poll_ha, mins.get("ha", 0.25))
     # photos change rarely; 6-hourly keeps a shared album fresh same-day
     # without hammering Google's share pages

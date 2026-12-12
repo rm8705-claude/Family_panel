@@ -945,6 +945,31 @@ def test_self_update_installs_only_when_github_is_newer(monkeypatch):
     assert calls == []
 
 
+
+def test_watch_github_updates_as_soon_as_main_moves(monkeypatch):
+    import jobs
+    jobs._WATCH.update(etag=None, sha=None, quiet_until=0.0)
+    ran, sent = [], []
+
+    class R:
+        def __init__(self, code, sha=""):
+            self.status_code, self.text, self.headers = code, sha, {"ETag": '"' + sha + '"'}
+    replies = [R(200, "aaa"), R(304), R(200, "bbb"), R(403)]
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+    monkeypatch.setattr(jobs.requests, "get", lambda url, headers, **kw: sent.append(dict(headers)) or replies.pop(0))
+    monkeypatch.setattr(jobs, "self_update", lambda cfg: ran.append(1))
+    jobs.watch_github({})                  # first look: just remembers main
+    jobs.watch_github({})                  # unchanged: a 304, nothing to do
+    assert ran == [] and sent[1]["If-None-Match"] == '"aaa"'
+    jobs.watch_github({})                  # main moved: update now
+    assert ran == [1]
+    jobs.watch_github({})                  # rate-limited: back off
+    jobs.watch_github({})
+    assert len(sent) == 4
+    jobs.watch_github({"auto_update": False})
+    assert len(sent) == 4
+
+
 SCH = {**CFG, "car_schedule": "10:00-15:00"}
 
 

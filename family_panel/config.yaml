@@ -5,7 +5,7 @@
 # together whenever you ship a change (see the repo's `ship` skill).
 name: "Family Panel"
 description: "Self-hosted family wall calendar: shared calendar, chores, lists, meal planner and Home Assistant tiles."
-version: "0.76.0"
+version: "0.76.1"
 slug: "family_panel"
 url: "https://github.com/rm8705-claude/family_panel"
 arch:
@@ -26,7 +26,9 @@ map:
 homeassistant_api: true
 # The Supervisor API, as "manager", is only for auto_update: the panel asks
 # the Supervisor to re-read this repo and, if a newer version is there, to
-# install it (app/jobs.py self_update). Turn auto_update off and it's unused.
+# install it (app/jobs.py self_update, run within a minute of a push to main
+# by watch_github, and every 15 minutes regardless). Turn auto_update off and
+# it's unused.
 hassio_api: true
 hassio_role: manager
 options:
