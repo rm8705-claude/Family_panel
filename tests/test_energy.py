@@ -1088,3 +1088,19 @@ def test_car_stopping_before_the_free_window_is_a_pause():
     assert c["stop_by"] < "11:00"
     p = c["pause"]
     assert p["from"] == c["stop_by"] and p["to"] == "11:00" and p["until"] >= "14:00" and p["free_until"] == "14:00"
+
+
+def test_car_isnt_blamed_when_tonight_runs_out_after_midnight_anyway():
+    # 8 am, the car on its 10-3 schedule, a heavy house: tonight runs out in
+    # the small hours with or without the car. Sun in the car is worth what
+    # it is in the battery then, so no "unplug" - and never one inside the
+    # free window.
+    now = datetime(2026, 12, 5, 8, 0, tzinfo=db.LOCAL_TZ)
+    cfg = dict(CFG, battery_kwh=30, car_schedule="10:00-15:00")
+    fc = _setup(now, k=6.0, load_kw=1.9)
+    rows = energy._rows(now - timedelta(weeks=8))
+    base = energy.baseline(now, config=cfg, rows=rows)
+    o = energy.outlook(cfg, 31, now, base, rows, fc, energy.roof_factor(fc, now), {"amps": 10}, False)
+    assert o["tonight"]["spare_kwh"] < 0.3 and not ("12:00" <= o["tonight"]["runs_out"] < "21:00")
+    c = o["car"]
+    assert c["ok"] and c["stop_by"] is None

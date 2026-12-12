@@ -888,13 +888,29 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
     # fills it either way — so it isn't told to unplug for it.
     base_spare = plan_night(day)["spare_kwh"]
 
+    # When tonight is short anyway, a kWh of sun in the car is worth about
+    # what it is in the battery: the battery's shortfall comes off the grid
+    # after midnight at the same rate the car would pay later. So then the
+    # car is only a problem if it makes the battery give out in the evening
+    # peak (or during the day).
+    try:
+        peak_end = str(config.get("tariff_peak") or "16:00-21:00").split("-")[1]
+    except IndexError:
+        peak_end = "21:00"
+
     def car_ok(d):
         if d["low_at"] is not None and day["low_at"] is None:
             return False
         if d["low_at"] is not None and d["low_at"] < day["low_at"] - timedelta(minutes=15):
             return False
-        sp = plan_night(d)["spare_kwh"]
-        return sp >= 0.3 or sp >= base_spare - 0.3
+        tn = plan_night(d)
+        sp = tn["spare_kwh"]
+        if sp >= 0.3 or sp >= base_spare - 0.3:
+            return True
+        if base_spare < 0.3:
+            ro = tn.get("runs_out")
+            return not (ro and "12:00" <= ro < peak_end)
+        return False
 
     out = {"at": _hhmm(now), "until": _hhmm(until), **pack(day),
            "full_at": _hhmm(day["full_at"]) if day["full_at"] else None,
@@ -932,6 +948,8 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
             t = car_end - timedelta(minutes=15)
             while t > now:
                 if car_ok(_run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw, car_until=t)):
+                    if f0 <= t < f1:
+                        t = min(f1, car_end)    # free power until then: no reason to stop sooner
                     car["stop_by"] = _hhmm(t)
                     break
                 t -= timedelta(minutes=15)
@@ -969,6 +987,8 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
             t = car_end - timedelta(minutes=15)
             while t > frm:
                 if car_ok(run(t)):
+                    if f0 <= t < f1:
+                        t = min(f1, car_end)
                     w["stop_by"] = _hhmm(t)
                     break
                 t -= timedelta(minutes=15)

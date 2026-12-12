@@ -4917,7 +4917,7 @@
     var night = sl && sl.night ? sl.night.replace(/^Battery /, '') : '';
     if (night) {
       night = night.charAt(0).toUpperCase() + night.slice(1);
-      rows.push(['Tonight', /runs (out|low)/i.test(night) ? 'warn' : 'ok', night, '']);
+      rows.push(['Battery tonight', /runs (out|low)/i.test(night) ? 'warn' : 'ok', night, '']);
     }
     var car = evCarRow(e, o);
     rows.push(['Car', car[0], car[1], carBtnHtml(e)]);
@@ -4987,9 +4987,10 @@
       var t = o.tonight || {};
       if (o.low_at) night = 'Battery runs out ~' + fmtTime(o.low_at) + ' today';
       else if (t.spare_kwh != null && t.spare_kwh < 0) {
-        night = 'Battery runs out ~' + (t.runs_out ? fmtTime(t.runs_out) : 'before the sun') + ' tonight · ~' + o.soc + '% at ' + fmtTime(o.evening);
+        night = 'Battery runs out ~' + (t.runs_out ? fmtTime(t.runs_out) : 'before the sun') + ' tonight · ' +
+          (o.full_at ? 'full ~' + fmtTime(o.full_at) : '~' + o.soc + '% at ' + fmtTime(o.evening));
       } else {
-        night = 'Battery lasts the night · ~' + o.soc + '% at ' + fmtTime(o.evening) +
+        night = 'Battery lasts the night · ' + (o.full_at ? 'full ~' + fmtTime(o.full_at) : '~' + o.soc + '% at ' + fmtTime(o.evening)) +
           (t.spare_kwh != null ? ' · ' + Math.max(0, t.spare_kwh).toFixed(0) + ' kWh spare' : '');
       }
       car = e.car_schedule ? carWindowTxt(e, o)
