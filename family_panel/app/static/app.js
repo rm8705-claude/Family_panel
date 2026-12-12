@@ -4892,25 +4892,13 @@
      hand-over, planned and real — and what the misses have in common. */
   function evReviewHtml(e) {
     var n = e.last_night, pats = e.patterns || [];
-    if (!(n && n.enough_data) && !pats.length) return '';
-    var rows = [];
-    if (n && n.enough_data) {
-      var s = 'Last night: ';
-      if (n.left_planned_kwh != null && n.left_kwh != null) {
-        var d = n.left_kwh - n.left_planned_kwh;
-        s += 'expected ' + n.left_planned_kwh.toFixed(1) + ' kWh left at ' + fmtTime(n.until) +
-          ', it was ' + n.left_kwh.toFixed(1) + ' kWh' +
-          (Math.abs(d) >= 0.3 ? ' (' + (d > 0 ? '+' : '') + d.toFixed(1) + ')' : ' — spot on');
-      } else {
-        s += 'planned ' + n.predicted_kwh + ' kWh, the house used ' + n.house_kwh;
-      }
-      if (n.car_kwh >= 0.5) s += ' · the car also took ' + n.car_kwh + ' kWh';
-      if (n.worst_hour) s += ' · biggest miss ' + n.worst_hour.label + ' (' + (n.worst_hour.kwh > 0 ? '+' : '') + n.worst_hour.kwh + ' kWh)';
-      rows.push(s);
+    var line = '';
+    if (n && n.enough_data && n.left_planned_kwh != null && n.left_kwh != null) {
+      line = 'Last night: expected ' + n.left_planned_kwh.toFixed(1) + ' kWh left, had ' + n.left_kwh.toFixed(1);
     }
-    rows = rows.concat(pats);
-    return '<div class="evx-review"><div class="evx-review-h">How the nights went</div>' +
-      rows.map(function (r) { return '<p class="evx-review-l">' + esc(r) + '</p>'; }).join('') + '</div>';
+    if (!line && !pats.length) return '';
+    return '<div class="evx-review">' + (line ? '<span class="evx-review-l">' + esc(line) + '</span>' : '') +
+      pats.map(function (p) { return '<span class="evx-chip">' + esc(p) + '</span>'; }).join('') + '</div>';
   }
 
   function carBtnHtml(e) {
@@ -10667,9 +10655,7 @@
         free_window: '11:00-14:00', free_now: false, free_until: null, solar_now: false, solar_charging: false,
         same_energy_kwh: 6.1, surplus: null, night_temp: 23.4,
         tomorrow: { ratio: 0.4, dull: true, day: 'tomorrow' }, similar_nights: 9, similar_tol: 1.5,
-        patterns: ['Over the last 9 nights the house used 12% more than planned on average.',
-          'Weekend nights run +24% against the plan, weekday nights +5%.',
-          'Most of the extra is 7 pm–8 pm: 0.6 kWh a night over the plan.'],
+        patterns: ['Avg +12%', 'Weekends +24%', '7pm–8pm +0.6 kWh'],
         last_night: { night: '2026-12-04', until: '06:20', predicted_kwh: 12.6, house_kwh: 13.1, car_kwh: 6.2,
           left_planned_kwh: 5.0, left_kwh: 3.1, worst_hour: { h: 19, label: '7 pm–8 pm', kwh: 0.9 },
           battery_kwh: 20.1, night_temp: 22.1, enough_data: true, diff_pct: 4 },

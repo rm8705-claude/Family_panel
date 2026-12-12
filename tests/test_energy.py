@@ -1040,9 +1040,7 @@ def test_patterns_say_what_the_misses_have_in_common():
            _night("2026-12-02", 10, 9.9, hours=hrs, act_hours={"19": 1.0, "20": 0.9})]
     db.set_json_setting(energy.NIGHT_LOG_KEY, log)
     pats = energy.night_check(CFG, datetime(2026, 12, 5, 9, 0, tzinfo=db.LOCAL_TZ))["patterns"]
-    assert any(p.startswith("Over the last 4 nights the house used") for p in pats)
-    assert any(p.startswith("Weekend nights run +28%") for p in pats)
-    assert any("7 pm–8 pm" in p and "over the plan" in p for p in pats)
+    assert pats[0] == "Avg +14%" and "Weekends +28%" in pats and "7pm–8pm +0.4 kWh" in pats
 
 
 def test_no_patterns_from_too_few_nights():

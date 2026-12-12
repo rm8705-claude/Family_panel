@@ -1589,37 +1589,24 @@ PATTERN_GAP = 10                 # percentage points between groups worth a ment
 
 
 def night_patterns(nights: list[dict]) -> list[str]:
-    """What the misses have in common, in plain words: overall lean,
-    weekends against weekdays, hot nights against mild, and the hours the
-    extra (or the saving) keeps landing in."""
+    """Short tags for what the misses have in common: the overall lean,
+    weekends or warm nights if they stand apart, and the hour the extra
+    keeps landing in. e.g. ["Avg +12%", "Weekends +24%", "7–8 pm +0.6 kWh"]"""
     if len(nights) < 3:
         return []
     miss = lambda e: (e["actual"]["house_kwh"] - e["predicted_kwh"]) / e["predicted_kwh"] * 100
     avg = lambda xs: sum(xs) / len(xs)
-    out = []
-    all_m = [miss(e) for e in nights]
-    lean = avg(all_m)
-    if abs(lean) >= 8:
-        out.append(f"Over the last {len(nights)} nights the house used {abs(round(lean))}% "
-                   f"{'more' if lean > 0 else 'less'} than planned on average.")
-    else:
-        out.append(f"The last {len(nights)} nights came in within {max(1, round(avg([abs(x) for x in all_m])))}% "
-                   f"of the plan on average.")
+    out = [f"Avg {round(avg([miss(e) for e in nights])):+d}%"]
 
-    def split(name_a, a, name_b, b):
+    def stands_out(name, a, b):
         if len(a) >= PATTERN_MIN and len(b) >= PATTERN_MIN:
-            ma, mb = avg([miss(e) for e in a]), avg([miss(e) for e in b])
-            if abs(ma - mb) >= PATTERN_GAP:
-                hi, lo, mh, ml = (name_a, name_b, ma, mb) if ma > mb else (name_b, name_a, mb, ma)
-                out.append(f"{hi} nights run {round(mh):+d}% against the plan, {lo.lower()} nights {round(ml):+d}%.")
+            ma = avg([miss(e) for e in a])
+            if abs(ma - avg([miss(e) for e in b])) >= PATTERN_GAP:
+                out.append(f"{name} {round(ma):+d}%")
 
-    split("Weekend", [e for e in nights if e.get("weekend")], "Weekday", [e for e in nights if not e.get("weekend")])
+    stands_out("Weekends", [e for e in nights if e.get("weekend")], [e for e in nights if not e.get("weekend")])
     temps = [e for e in nights if e.get("night_temp") is not None]
-    if temps:
-        hot_t = 22
-        split(f"Warm (≥{hot_t} °C)", [e for e in temps if e["night_temp"] >= hot_t],
-              "Cooler", [e for e in temps if e["night_temp"] < hot_t])
-    # the hours the miss keeps landing in, over every night with an hour plan
+    stands_out("Warm nights", [e for e in temps if e["night_temp"] >= 22], [e for e in temps if e["night_temp"] < 22])
     per: dict[int, list] = {}
     for e in nights:
         for h, v in _hour_misses(e).items():
@@ -1628,8 +1615,7 @@ def night_patterns(nights: list[dict]) -> list[str]:
     if per:
         h = max(per, key=lambda x: abs(per[x]))
         if abs(per[h]) >= 0.3:
-            out.append(f"Most of the {'extra' if per[h] > 0 else 'saving'} is {_hhr(h)}–{_hhr((h + 1) % 24)}: "
-                       f"{abs(round(per[h], 1))} kWh a night {'over' if per[h] > 0 else 'under'} the plan.")
+            out.append(f"{_hhr(h).replace(' ', '')}–{_hhr((h + 1) % 24).replace(' ', '')} {per[h]:+.1f} kWh")
     return out
 
 
