@@ -110,13 +110,13 @@
 
   /* ---------------------------------------------------------------- UI */
   var CSS = '.g-man{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem}' +
-    '.g-man-l{display:flex;align-items:center;gap:.45rem;padding:.3rem .8rem;border-radius:999px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--c) 18%,var(--card-2));border:2px solid transparent}' +
+    '.g-man-l{display:flex;align-items:center;gap:.45rem;padding:.3rem .8rem;border-radius:999px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--c) 30%,var(--card-2));border:2px solid transparent}' +
     '.g-man-l.is-on{border-color:var(--c)}' +
     '.g-man-l i{width:.8rem;height:.8rem;border-radius:50%;background:var(--c);flex:none}' +
     '.g-man-b{display:grid;grid-template-columns:1.15fr repeat(6,1fr) 1.15fr;grid-template-rows:1fr 1fr;gap:6px;' +
     'width:min(100%,calc((100vh - 17rem) * 2.8),62rem);aspect-ratio:8.4/3;padding:8px;border-radius:24px;background:var(--card);border:1px solid var(--hair);box-sizing:border-box}' +
     '.g-man-p,.g-man-s{border:0;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:0;padding:2px;color:var(--ink);font:inherit;' +
-    'background:color-mix(in srgb,var(--c) 14%,var(--card-2))}' +
+    'background:color-mix(in srgb,var(--c) 24%,var(--card-2))}' +
     '.g-man-p b,.g-man-s b{font-size:1.15rem;line-height:1}' +
     '.g-man-s{grid-row:1/3;border-radius:40px;gap:6px}' +
     '.g-man-s b{font-size:1.7rem}' +

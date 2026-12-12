@@ -41,7 +41,27 @@
   var TALLY_KEY = 'panel-games-tally';
   var SAVE_KEY = 'panel-game-';
   var LAST_KEY = 'panel-games-last';
-  var AI_COLOUR = '#8E8E93';
+  var AI_COLOUR = '#0EA5A0';
+  /* The panel plays in a strong colour: whichever of these sits furthest
+     from the family's own colours, so its pieces never look like theirs. */
+  var AI_CHOICES = ['#0EA5A0', '#E5484D', '#2FA84F', '#D6409F', '#E8A317', '#3B82F6'];
+  function rgb(h) {
+    h = String(h || '').replace('#', '');
+    if (h.length === 3) h = h.replace(/./g, '$&$&');
+    var n = parseInt(h, 16);
+    return isNaN(n) ? null : [n >> 16 & 255, n >> 8 & 255, n & 255];
+  }
+  function pickAi(colours) {
+    var them = colours.map(rgb).filter(Boolean), best = AI_CHOICES[0], top = -1;
+    AI_CHOICES.forEach(function (c) {
+      var a = rgb(c), d = Infinity;
+      them.forEach(function (b) {
+        d = Math.min(d, Math.pow(a[0] - b[0], 2) * 2 + Math.pow(a[1] - b[1], 2) * 4 + Math.pow(a[2] - b[2], 2) * 3);
+      });
+      if (d > top) { top = d; best = c; }
+    });
+    return best;
+  }
   var LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
 
   function read(k, d) {
@@ -162,10 +182,14 @@
   /* ---------------------------------------------------------------- play */
   function playersFor(seats) {
     var aiN = seats.filter(function (s) { return s.ai; }).length;
+    var ai = pickAi(seats.filter(function (s) { return !s.ai; }).map(function (s) {
+      var p = S.people.filter(function (x) { return x.id === s.id; })[0];
+      return p && p.colour;
+    }));
     return seats.map(function (s) {
       if (s.ai) {
         var lv = LEVELS.filter(function (l) { return l[0] === s.ai; })[0];
-        return { name: aiN > 1 ? 'Panel ' + lv[1] : 'Panel', colour: AI_COLOUR, ai: s.ai };
+        return { name: aiN > 1 ? 'Panel ' + lv[1] : 'Panel', colour: ai, ai: s.ai };
       }
       var p = S.people.filter(function (x) { return x.id === s.id; })[0] || { name: '?', colour: AI_COLOUR };
       return { name: p.name, colour: p.colour, ai: null };
@@ -298,6 +322,8 @@
      that it only refreshes the family list, so a game in progress is never
      torn down by the panel's own re-renders. */
   function show(host, opts) {
+    var famCol = ((opts && opts.people) || []).map(function (p) { return p && p.colour; });
+    AI_COLOUR = pickAi(famCol);
     var ppl = ((opts && opts.people) || []).filter(function (p) {
       return p && p.id && String(p.id).toLowerCase() !== 'family' && String(p.name || '').toLowerCase() !== 'family';
     }).map(function (p) { return { id: p.id, name: p.name || p.id, colour: p.colour || AI_COLOUR }; });

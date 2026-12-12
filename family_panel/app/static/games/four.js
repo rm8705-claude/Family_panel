@@ -112,7 +112,7 @@
     '.g-four-c{position:relative;border-radius:50%;background:var(--card-2)}' +
     '.g-four-c.is-win{box-shadow:0 0 0 .2rem var(--star)}' +
     '.g-four-d{position:absolute;inset:7%;border-radius:50%;box-sizing:border-box;background:var(--c)}' +
-    '.g-four-d.r{background:color-mix(in srgb,var(--c) 25%,var(--card));border:max(4px,.28rem) solid var(--c)}' +
+    '.g-four-d.r{background:color-mix(in srgb,var(--c) 70%,var(--card));border:max(4px,.28rem) solid var(--c)}' +
     '.g-four-d.drop{animation:g-four-fall calc(.12s + var(--n) * .05s) ease-in}' +
     '@keyframes g-four-fall{from{transform:translateY(calc(var(--n) * -112%))}}' +
     '@media (prefers-reduced-motion: reduce){.g-four-d.drop{animation:none}}';

@@ -141,7 +141,7 @@
     '.g-dr-c.is-tgt::after{content:"";position:absolute;left:34%;top:34%;width:32%;height:32%;border-radius:50%;background:var(--star);opacity:.8}' +
     '.g-dr-p{width:78%;height:78%;border-radius:50%;box-sizing:border-box;display:grid;place-items:center}' +
     '.g-dr-p.p0{background:var(--c);color:var(--card);box-shadow:0 2px 0 rgba(0,0,0,.28)}' +
-    '.g-dr-p.p1{background:color-mix(in srgb,var(--c) 22%,var(--card));border:max(4px,.28rem) solid var(--c);color:var(--c)}' +
+    '.g-dr-p.p1{background:color-mix(in srgb,var(--c) 70%,var(--card));border:max(4px,.28rem) solid var(--c);color:var(--c)}' +
     '.g-dr-c.can .g-dr-p{outline:2px dashed var(--ink-3);outline-offset:2px}' +
     '.g-dr-c.is-sel .g-dr-p{outline:none}';
 
