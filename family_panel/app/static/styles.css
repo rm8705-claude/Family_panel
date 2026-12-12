@@ -6636,3 +6636,41 @@ html[data-skin="studio"] .car-warn { background: none; border: 0; padding: 0; co
   .car-st { padding: 0 0.625rem; }
   .car-line { grid-template-columns: 7rem minmax(0, 1fr); }
 }
+
+/* ---- studio, everywhere else: sheets on white, the accent kept for small
+   marks, big filled buttons and "today" headers in plain ink ---- */
+html[data-skin="studio"] .sheet { background: var(--card); border-left: 0; box-shadow: var(--lift-2); }
+html[data-skin="studio"] .sheet-head { border-bottom-color: var(--hair); }
+html[data-skin="studio"] .sheet-head h2 { font-weight: 600; }
+html[data-skin="studio"] .close-x { border: 0; background: var(--card-2); border-radius: 50%; }
+html[data-skin="studio"] .btn { background: var(--card-2); border-color: transparent; font-weight: 500; }
+html[data-skin="studio"] .btn.ghost { background: none; }
+html[data-skin="studio"] .btn.primary,
+html[data-skin="studio"] .btn.accent,
+html[data-skin="studio"] .sn-wbtn.is-on { background: var(--fill); border-color: var(--fill); color: var(--on-fill); font-weight: 600; }
+html[data-skin="studio"] .wk-col.is-today .wk-head,
+html[data-skin="studio"] .wg-hd.is-today { background: var(--fill); border-bottom-color: var(--fill); color: var(--on-fill); }
+html[data-skin="studio"] .wk-col.is-today .wk-head *,
+html[data-skin="studio"] .wg-hd.is-today * { color: var(--on-fill); }
+html[data-skin="studio"] .mo-cell.is-today .mo-n { background: var(--fill); color: var(--on-fill); }
+html[data-skin="studio"] .hdr .btn { border-radius: 50%; }
+html[data-skin="studio"] input[type="text"],
+html[data-skin="studio"] input[type="search"],
+html[data-skin="studio"] textarea { border-color: transparent; background: var(--card-2); border-radius: 10px; }
+html[data-skin="studio"] .vol-bar i,
+html[data-skin="studio"] .np-bar i { background: var(--ink); }
+
+/* ---- studio sleep screen: same quiet type as the screensaver ---- */
+html[data-skin="studio"] .sleep { background: #000; }
+html[data-skin="studio"] .sleep-clock { font-weight: 200; letter-spacing: -0.045em; }
+html[data-skin="studio"] .sleep-date { text-transform: none; letter-spacing: 0.01em; font-size: 1.125rem; }
+html[data-skin="studio"] .sleep-ev,
+html[data-skin="studio"] .sleep-trip.is-on {
+  background: #111113; border: 0; border-radius: 18px; text-align: left;
+}
+html[data-skin="studio"] .sleep-ev .ev-k { font-weight: 600; letter-spacing: 0.14em; color: #6A6A70; }
+html[data-skin="studio"] .sleep-ev .ev-big { font-weight: 500; }
+html[data-skin="studio"] .sleep-ev.is-ok .ev-big { color: #4CC38A; }
+html[data-skin="studio"] .sleep-ev.is-warn .ev-big { color: #FF9F45; }
+html[data-skin="studio"] .sleep-ev .ev-sub-c { display: none; }
+html[data-skin="studio"] .sleep-trip .tc-big { font-weight: 600; }
