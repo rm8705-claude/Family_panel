@@ -703,7 +703,8 @@ def _nowcast(fc, k_am, k_pm, recent: list) -> float:
 
 
 def _run_day(base: dict, pv_at, config: dict, soc: float, start: datetime, free,
-             extra_kw: float = 0.0, car_kw: float = 0.0, car_until: datetime | None = None) -> dict:
+             extra_kw: float = 0.0, car_kw: float = 0.0, car_until: datetime | None = None,
+             car_from: datetime | None = None) -> dict:
     """The battery from `start` to the evening hand-over, 5 minutes at a
     time. The sun serves the house first; what's over charges the battery
     (then goes to the grid once it's full); a shortfall comes out of the
@@ -716,7 +717,8 @@ def _run_day(base: dict, pv_at, config: dict, soc: float, start: datetime, free,
     while t < stop:
         pv = pv_at(t) / 1000
         usual = _kw_at(base, t)
-        load = usual + extra_kw + (car_kw if car_until and t < car_until else 0.0)
+        load = usual + extra_kw + (car_kw if car_until and t < car_until and
+                                   (car_from is None or t >= car_from) else 0.0)
         net = pv - load
         if net >= 0:
             put = min(max(0.0, cap - e), net * CHARGE_EFF * h)
@@ -761,6 +763,36 @@ def _tonight(config: dict, base: dict, fc, k, soc: float, at: datetime, until: d
         hrs = spare / (ev_kw(a, config) / INVERTER_EFF)
         out.update(amps=a, hours=round(hrs, 1), car_kwh=round(hrs * ev_kw(a, config), 1))
     return out
+
+
+def car_schedule(config: dict) -> str | None:
+    """The car's own charging schedule ("10:00-15:00"): it only draws inside
+    it. None when it isn't set — the car could charge any time."""
+    w = str(config.get("car_schedule") or "").strip()
+    try:
+        a, b = w.split("-")
+        [int(x) for x in a.split(":") + b.split(":")]
+        return w
+    except ValueError:
+        return None
+
+
+def _sched_today(config: dict, now: datetime) -> tuple[datetime, datetime] | None:
+    w = car_schedule(config)
+    if not w:
+        return None
+    a, b = w.split("-")
+    at = lambda s: now.replace(hour=int(s.split(":")[0]), minute=int(s.split(":")[1]), second=0, microsecond=0)
+    return at(a), at(b)
+
+
+def _sched_hours(config: dict) -> float | None:
+    w = car_schedule(config)
+    if not w:
+        return None
+    a, b = w.split("-")
+    m = lambda s: int(s.split(":")[0]) * 60 + int(s.split(":")[1])
+    return ((m(b) - m(a)) % (24 * 60)) / 60 or 24.0
 
 
 def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
@@ -841,36 +873,57 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
             out["extra_kw"] = round(extra, 1)
             out["busy"] = pack(_run_day(base_day, pv_at, config, soc, now, free, extra_kw=extra))
 
+    sch = _sched_today(config, now)
+    # the car stops at the end of its schedule, or at sunset without one
+    car_end = min(day["at"], sch[1]) if sch else day["at"]
     if seen:
         # the car on until sunset: still fine for tonight? if not, unplug when?
-        withcar = _run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw, car_until=day["at"])
+        withcar = _run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw, car_until=car_end)
         car = {"amps": seen["amps"], **pack(withcar), "ok": ok(withcar), "stop_by": None,
-               "rain_near": bool(rain_near)}
+               "rain_near": bool(rain_near), "until": _hhmm(car_end)}
         # when the sun stops covering the house and the car (cloud, or just
         # the afternoon): from then the car is drawing on the battery
         t = now
-        while t < day["at"]:
+        while t < car_end:
             if pv_at(t) / 1000 < _kw_at(base_day, t) + car_kw:
                 car["sun_short_at"] = _hhmm(t)
                 car["sun_short_now"] = t <= now + timedelta(minutes=5)
                 break
             t += timedelta(minutes=5)
         if not car["ok"]:
-            t = day["at"] - timedelta(minutes=15)
+            t = car_end - timedelta(minutes=15)
             while t > now:
                 if ok(_run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw, car_until=t)):
                     car["stop_by"] = _hhmm(t)
                     break
                 t -= timedelta(minutes=15)
         out["car"] = car
-    elif not free_now and day["full_at"] and day["export_kwh"] >= 1.0:
+    elif not free_now and day["full_at"] and day["export_kwh"] >= 1.0 and \
+            (not sch or sch[0] <= now < sch[1]):
         # the battery fills and the rest goes to the grid: the car can have
         # some of it now — the highest setting that still leaves tonight covered
         for a in sorted(_cfg_amps(config), reverse=True):
-            d = _run_day(base_day, pv_at, config, soc, now, free, car_kw=ev_kw(a, config), car_until=day["at"])
+            d = _run_day(base_day, pv_at, config, soc, now, free, car_kw=ev_kw(a, config), car_until=car_end)
             if ok(d):
                 out["charge_now"] = {"amps": a, "soc": round(d["soc"])}
                 break
+    if sch and not seen and max(now, sch[0]) < car_end:
+        # on a schedule and not charging yet: if it's plugged in for what's
+        # left of today's window, does tonight stay covered? until when?
+        st = car_state()
+        a = int(st["amps"]) if st.get("amps") in _cfg_amps(config) else max(_cfg_amps(config))
+        frm = max(now, sch[0])
+        run = lambda end: _run_day(base_day, pv_at, config, soc, now, free, car_kw=ev_kw(a, config),
+                                   car_from=frm, car_until=end)
+        w = {"amps": a, "from": _hhmm(frm), "until": _hhmm(car_end), "ok": ok(run(car_end)), "stop_by": None}
+        if not w["ok"]:
+            t = car_end - timedelta(minutes=15)
+            while t > frm:
+                if ok(run(t)):
+                    w["stop_by"] = _hhmm(t)
+                    break
+                t -= timedelta(minutes=15)
+        out["car_window"] = w
     return out
 
 
@@ -987,9 +1040,13 @@ def _fill_cost(config: dict, now: datetime, kwh: float, kw: float, battery_kwh: 
     left, bat, t = kwh, battery_kwh, now
     per: dict[str, dict] = {}
     peak_kw = 0.0
-    for _ in range(int(7 * 24 / dt)):
+    sch = car_schedule(config)
+    for _ in range(int(14 * 24 / dt)):
         if left <= 1e-6:
             break
+        if sch and not _wrap_in(t, sch):
+            t += timedelta(hours=dt)              # the car's schedule: idle
+            continue
         e = min(left, kw * dt)
         band, c = tariff_band(config, t)
         if band != "free" and bat > 1e-6:
@@ -1107,6 +1164,10 @@ def car_info(config: dict, st: dict, now: datetime, battery_kwh: float) -> dict:
     rest = max(0.0, to_full - bat)
     cloud = _fill_cost(config, now, to_full, kw, bat)
     allgrid = _fill_cost(config, now, to_full, kw, 0.0)
+    sh = _sched_hours(config)
+    if sh:
+        out["schedule"] = car_schedule(config)
+        out["days_full"] = {str(a): round(to_full / (ev_kw(a, config) * sh), 1) for a in amps}
     band, c_now = tariff_band(config, now)
     out.update(to_full_kwh=round(to_full, 1),
                hours_full={str(a): round(to_full / ev_kw(a, config), 1) for a in amps},
@@ -1184,6 +1245,16 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         off = _ts(said["off_at"])
         if off and now - off < timedelta(hours=LEVEL_OVERRIDE_H):
             seen = None                  # told it's not plugged in; a fresh switch-on jump still counts
+    # On a schedule the car normally only draws inside it. Outside it, a
+    # steady car-sized load is more likely an aircon ("level" is dropped);
+    # a real switch-on jump, or "plugged in" pressed after today's window
+    # ended (taking up the overnight offer), still counts.
+    sch = _sched_today(config, now)
+    if sch and seen and not (sch[0] <= now < sch[1]):
+        since = _ts(said.get("since")) if seen.get("how") == "manual" else None
+        last_end = sch[1] if now >= sch[1] else sch[1] - timedelta(days=1)
+        if seen.get("how") == "level" or (seen.get("how") == "manual" and not (since and since >= last_end)):
+            seen = None
     # Only the charger's own switch-on jump sets the first-charge date — the
     # level match could be an aircon, and setting the date starts filtering.
     if seen and seen.get("how") in ("start", "manual") and not first_car_date(config):
@@ -1318,6 +1389,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     if ol:
         out["outlook"] = ol
     out["detected_how"] = (seen or {}).get("how")
+    out["car_schedule"] = car_schedule(config)
     # filling the car: tonight's battery share is what's spare after the
     # house — from the sunset outlook in the day, the plan's own at night
     share = ol["tonight"]["spare_kwh"] if ol else spare

@@ -938,3 +938,57 @@ def test_self_update_installs_only_when_github_is_newer(monkeypatch):
     calls.clear()
     jobs.self_update({"auto_update": False})
     assert calls == []
+
+
+SCH = {**CFG, "car_schedule": "10:00-15:00"}
+
+
+def test_on_a_schedule_the_car_stops_at_the_end_of_it():
+    now = datetime(2026, 12, 5, 11, 0, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now, load_kw=1.0)
+    rows = energy._rows(now - timedelta(weeks=8))
+    base = energy.baseline(now, config=SCH, rows=rows)
+    k = energy.roof_factor(fc, now)
+    any_time = energy.outlook(CFG, 60, now, base, rows, fc, k, {"amps": 10}, False)
+    sched = energy.outlook(SCH, 60, now, base, rows, fc, k, {"amps": 10}, False)
+    assert sched["car"]["until"] == "15:00" and any_time["car"]["until"] == any_time["evening"]
+    assert sched["car"]["soc"] >= any_time["car"]["soc"]          # less car, more battery
+
+
+def test_on_a_schedule_not_plugged_in_says_how_long_it_could_go():
+    now = datetime(2026, 12, 5, 9, 0, tzinfo=db.LOCAL_TZ)
+    fc = _setup(now, load_kw=1.0)
+    recent(now, fc, 1.0, soc=60)
+    o = energy.plan(SCH, 60, now)["outlook"]
+    w = o["car_window"]
+    assert w["from"] == "10:00" and w["until"] == "15:00" and w["amps"] == 10
+    assert w["ok"] or w["stop_by"] is None or "10:00" < w["stop_by"] < "15:00"
+
+
+def test_on_a_schedule_a_car_left_plugged_in_since_the_day_is_idle_at_night():
+    now = datetime(2026, 12, 4, 23, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=0.4)
+    energy.set_car(SCH, plugged=True, amps=10, soc=50, now=now.replace(hour=9))
+    p = energy.plan(SCH, 60, now)
+    assert p["detected"] is False and p["car_schedule"] == "10:00-15:00"
+    assert energy.car_alert(p, now) is None
+    # tonight's offer is still worked out from the usual night
+    assert any(o["hours"] for o in p["options"])
+
+
+def test_on_a_schedule_plugging_in_tonight_takes_up_the_offer():
+    now = datetime(2026, 12, 4, 23, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=0.4)
+    energy.set_car(SCH, plugged=True, amps=6, soc=50, now=now - timedelta(minutes=30))
+    p = energy.plan(SCH, 60, now)
+    assert p["detected"] is True and p["detected_how"] == "manual"
+
+
+def test_on_a_schedule_filling_takes_days_and_only_charges_in_the_window():
+    now = datetime(2026, 12, 5, 21, 0, tzinfo=db.LOCAL_TZ)
+    info = energy.car_info({**SCH, "car_battery_kwh": 65}, {"soc": 50, "plugged": True, "amps": 10}, now, 0.0)
+    kw = energy.ev_kw(10, SCH)
+    assert info["days_full"]["10"] == round(info["to_full_kwh"] / (kw * 5), 1)
+    bands = {p["band"] for p in info["cloud"]["parts"]}
+    assert bands <= {"shoulder", "free", "off-peak"}               # never peak: it stops at 3
+    assert info["cloud"]["demand_cost"] == 0

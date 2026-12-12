@@ -5,7 +5,7 @@
 # together whenever you ship a change (see the repo's `ship` skill).
 name: "Family Panel"
 description: "Self-hosted family wall calendar: shared calendar, chores, lists, meal planner and Home Assistant tiles."
-version: "0.65.0"
+version: "0.66.0"
 slug: "family_panel"
 url: "https://github.com/rm8705-claude/family_panel"
 arch:
@@ -260,6 +260,7 @@ options:
   # in cents a kWh — for "how much to fill it from the grid".
   car_battery_kwh: 65
   car_kwh_per_100km: 16
+  car_schedule: "10:00-15:00"
   car_notify: ""
   auto_update: true
   car_notify_url: ""
@@ -368,6 +369,7 @@ schema:
   ev_first_charge: "str?"
   car_battery_kwh: "float?"
   car_kwh_per_100km: "float?"
+  car_schedule: "str?"
   car_notify: "str?"
   auto_update: "bool?"
   car_notify_url: "str?"
