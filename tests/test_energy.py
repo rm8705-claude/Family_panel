@@ -556,6 +556,11 @@ def test_8pm_prediction_then_the_morning_check_with_the_car_apart():
     assert abs(ln["house_kwh"] - 7.7) < 0.4                      # ~10.4 h at 0.7 kW / 0.95
     assert ln["diff_pct"] > 0 and ln["battery_kwh"] > ln["house_kwh"]
     assert chk["check_nights"] == 1
+    # the battery: planned to have (27 kWh - ~6.5) left at 6:30, had 60 % of 30 = 18
+    assert ln["left_planned_kwh"] == round(27.0 - e["predicted_kwh"], 1) and ln["left_kwh"] == 18.0
+    # 9-11 pm carried the car but the house's own hours each ran ~0.1 over: no big miss
+    assert ln["worst_hour"] is None or abs(ln["worst_hour"]["kwh"]) < 0.5
+    assert e["hours"] and e["hours"][0]["h"] == 20
 
 
 def test_morning_check_waits_for_the_hand_over_and_needs_readings():
@@ -1003,3 +1008,43 @@ def test_tonight_says_when_the_battery_runs_out_if_it_will():
     assert short["spare_kwh"] < 0 and short["runs_out"] and "18:00" < short["runs_out"] <= "23:59"
     full = energy._tonight(CFG, base, None, None, 100, now, until)
     assert full["spare_kwh"] > 0 and full["runs_out"] is None
+
+
+
+def test_weekend_nights_are_planned_from_weekend_nights():
+    now = datetime(2026, 12, 7, 20, 0, tzinfo=db.LOCAL_TZ)           # a Monday
+    t = (now - timedelta(days=14)).replace(minute=0)
+    while t < now - timedelta(minutes=20):
+        kw = 2.0 if t.weekday() >= 5 else 0.6                         # busy weekends
+        energy.record({"load_w": kw * 1000, "pv_w": 0, "battery_w": 0, "soc": 70}, t)
+        t += timedelta(minutes=5)
+    base = energy.baseline(now, config=CFG)
+    sat = datetime(2026, 12, 12, 21, 0, tzinfo=db.LOCAL_TZ)
+    tue = datetime(2026, 12, 8, 21, 0, tzinfo=db.LOCAL_TZ)
+    assert abs(energy.normal_kw(base, sat) - 2.0) < 0.05
+    assert abs(energy.normal_kw(base, tue) - 0.6) < 0.05
+
+
+def _night(d, pred, act, weekend=False, temp=20, hours=None, act_hours=None):
+    return {"night": d, "from": "x", "until": d + "T19:00:00Z", "until_local": "06:30",
+            "predicted_kwh": pred, "weekend": weekend, "night_temp": temp, "hours": hours or [],
+            "actual": {"house_kwh": act, "car_kwh": 0, "battery_kwh": act, "cover": 1.0,
+                       "hours": act_hours or {}}}
+
+
+def test_patterns_say_what_the_misses_have_in_common():
+    hrs = [{"h": 19, "kwh": 1.0}, {"h": 20, "kwh": 1.0}]
+    log = [_night("2026-11-28", 10, 13, weekend=True, hours=hrs, act_hours={"19": 1.8, "20": 1.0}),
+           _night("2026-11-29", 10, 12.5, weekend=True, hours=hrs, act_hours={"19": 1.7, "20": 1.1}),
+           _night("2026-12-01", 10, 10.2, hours=hrs, act_hours={"19": 1.1, "20": 1.0}),
+           _night("2026-12-02", 10, 9.9, hours=hrs, act_hours={"19": 1.0, "20": 0.9})]
+    db.set_json_setting(energy.NIGHT_LOG_KEY, log)
+    pats = energy.night_check(CFG, datetime(2026, 12, 5, 9, 0, tzinfo=db.LOCAL_TZ))["patterns"]
+    assert any(p.startswith("Over the last 4 nights the house used") for p in pats)
+    assert any(p.startswith("Weekend nights run +28%") for p in pats)
+    assert any("7 pm–8 pm" in p and "over the plan" in p for p in pats)
+
+
+def test_no_patterns_from_too_few_nights():
+    db.set_json_setting(energy.NIGHT_LOG_KEY, [_night("2026-12-01", 10, 14)])
+    assert energy.night_check(CFG, datetime(2026, 12, 5, 9, 0, tzinfo=db.LOCAL_TZ))["patterns"] == []

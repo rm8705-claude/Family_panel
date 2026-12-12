@@ -4882,16 +4882,35 @@
     if (e.night_temp != null) {
       c.push(['', Math.round(e.night_temp) + ' °C night' + (e.similar_nights ? ' · ' + e.similar_nights + ' like it' : ' · cautious')]);
     }
-    var n = e.last_night;
-    if (n && n.enough_data && n.diff_pct != null) {
-      c.push([Math.abs(n.diff_pct) <= 10 ? 'ok' : (n.diff_pct > 0 ? 'bad' : 'warn'),
-        'Last night ' + n.predicted_kwh + ' → ' + n.house_kwh + ' kWh (' + (n.diff_pct > 0 ? '+' : '') + n.diff_pct + '%)' +
-        (n.car_kwh >= 0.5 ? ' · car ' + n.car_kwh : '')]);
-    }
     if (e.days_learned < 14) c.push(['', 'Learning · ' + e.days_learned + ' days']);
     return c.length ? '<div class="evx-chips">' + c.map(function (x) {
       return '<span class="evx-chip' + (x[0] ? ' is-' + x[0] : '') + '">' + esc(x[1]) + '</span>';
     }).join('') + '</div>' : '';
+  }
+
+  /* How last night went against its 8 pm plan — the battery left at the
+     hand-over, planned and real — and what the misses have in common. */
+  function evReviewHtml(e) {
+    var n = e.last_night, pats = e.patterns || [];
+    if (!(n && n.enough_data) && !pats.length) return '';
+    var rows = [];
+    if (n && n.enough_data) {
+      var s = 'Last night: ';
+      if (n.left_planned_kwh != null && n.left_kwh != null) {
+        var d = n.left_kwh - n.left_planned_kwh;
+        s += 'expected ' + n.left_planned_kwh.toFixed(1) + ' kWh left at ' + fmtTime(n.until) +
+          ', it was ' + n.left_kwh.toFixed(1) + ' kWh' +
+          (Math.abs(d) >= 0.3 ? ' (' + (d > 0 ? '+' : '') + d.toFixed(1) + ')' : ' — spot on');
+      } else {
+        s += 'planned ' + n.predicted_kwh + ' kWh, the house used ' + n.house_kwh;
+      }
+      if (n.car_kwh >= 0.5) s += ' · the car also took ' + n.car_kwh + ' kWh';
+      if (n.worst_hour) s += ' · biggest miss ' + n.worst_hour.label + ' (' + (n.worst_hour.kwh > 0 ? '+' : '') + n.worst_hour.kwh + ' kWh)';
+      rows.push(s);
+    }
+    rows = rows.concat(pats);
+    return '<div class="evx-review"><div class="evx-review-h">How the nights went</div>' +
+      rows.map(function (r) { return '<p class="evx-review-l">' + esc(r) + '</p>'; }).join('') + '</div>';
   }
 
   function carBtnHtml(e) {
@@ -4925,7 +4944,7 @@
         '<div class="evx-stat"><span class="evx-big mono">' + Math.max(0, o.tonight.spare_kwh).toFixed(1) + '</span>' +
         '<span class="evx-k">kWh spare tonight</span></div></div>';
       return '<div class="ev-plan"><div class="evx-top"><div class="pf-title">Battery and EV forecast</div>' + carBtnHtml(e) + '</div>' + head +
-        '<p class="evx-adv">' + esc(olAdvice(e, o)) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + '</div>';
+        '<p class="evx-adv">' + esc(olAdvice(e, o)) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + evReviewHtml(e) + '</div>';
     }
     var tiles = (e.free_now || e.solar_now || !(e.options || []).length) ? '' :
       '<div class="evx-tiles">' + e.options.map(function (o) {
@@ -4942,7 +4961,7 @@
       adv = adv.charAt(0).toUpperCase() + adv.slice(1);
     }
     return '<div class="ev-plan"><div class="evx-top"><div class="pf-title">Battery and EV forecast</div>' + carBtnHtml(e) + '</div>' + head + tiles +
-      '<p class="evx-adv">' + esc(adv) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + '</div>';
+      '<p class="evx-adv">' + esc(adv) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + evReviewHtml(e) + '</div>';
   }
 
   /* ---- battery and power, on the screensaver and the sleep screen ---- */
@@ -10648,7 +10667,11 @@
         free_window: '11:00-14:00', free_now: false, free_until: null, solar_now: false, solar_charging: false,
         same_energy_kwh: 6.1, surplus: null, night_temp: 23.4,
         tomorrow: { ratio: 0.4, dull: true, day: 'tomorrow' }, similar_nights: 9, similar_tol: 1.5,
+        patterns: ['Over the last 9 nights the house used 12% more than planned on average.',
+          'Weekend nights run +24% against the plan, weekday nights +5%.',
+          'Most of the extra is 7 pm–8 pm: 0.6 kWh a night over the plan.'],
         last_night: { night: '2026-12-04', until: '06:20', predicted_kwh: 12.6, house_kwh: 13.1, car_kwh: 6.2,
+          left_planned_kwh: 5.0, left_kwh: 3.1, worst_hour: { h: 19, label: '7 pm–8 pm', kwh: 0.9 },
           battery_kwh: 20.1, night_temp: 22.1, enough_data: true, diff_pct: 4 },
         check_avg_pct: 6, check_bias_pct: 3, check_nights: 5,
         caution: 'Tomorrow looks dull (about 40% of the usual sun), so the battery may not refill — what the car takes now could come from the grid later. The free 11:00–14:00 window is the safer way to charge.',

@@ -192,6 +192,12 @@ def _night_of(t: datetime) -> str:
     return (t - timedelta(days=1) if t.hour < 12 else t).strftime("%Y-%m-%d")
 
 
+def _weekend(t: datetime) -> bool:
+    """Saturday and Sunday, by the clock: Friday evening is still a working
+    week's evening and Monday morning a working morning."""
+    return t.weekday() >= 5
+
+
 NIGHT_HOURS = set(range(16, 24)) | set(range(0, 11))   # where "similar nights" apply
 
 
@@ -232,6 +238,7 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
     (evenings of similar temperature) or, without them, the UPPER QUARTER
     over all well-covered nights (see NIGHT_Q)."""
     by_day, by_slot, day_dates, by_night, night_dates = {}, {}, {}, {}, {}
+    by_wk, wk_dates = {}, {}
     rows = rows if rows is not None else _rows(now - timedelta(weeks=weeks))
     covered = night_coverage(rows)
     use_nights = (nights & covered) if nights else covered
@@ -252,11 +259,18 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
         if t.hour in NIGHT_HOURS and _night_of(t) in use_nights:
             by_night.setdefault(_slot(t), []).append(r["load_w"] / 1000)
             night_dates.setdefault(_slot(t), set()).add(_night_of(t))
+            # weekends apart: a Saturday evening against Saturday and
+            # Sunday evenings, a Monday morning against weekday mornings
+            wk = (_weekend(t), _slot(t))
+            by_wk.setdefault(wk, []).append(r["load_w"] / 1000)
+            wk_dates.setdefault(wk, set()).add(_night_of(t))
     # a weekday half-hour is trusted once it has been seen on two days or more
     return {"day": {k: median(v) for k, v in by_day.items() if len(v) >= 3 and len(day_dates[k]) >= 2},
             "slot": {k: median(v) for k, v in by_slot.items() if v},
             "night": {k: _q(v, NIGHT_Q if nights else NIGHT_Q_ALL) for k, v in by_night.items()
                       if len(v) >= 3 and len(night_dates[k]) >= 2},
+            "night_wk": {k: _q(v, NIGHT_Q if nights else NIGHT_Q_ALL) for k, v in by_wk.items()
+                         if len(v) >= 3 and len(wk_dates[k]) >= 2},
             "covered_nights": covered}
 
 
@@ -265,7 +279,10 @@ def normal_kw(base: dict, when: datetime) -> float | None:
     temperature — the bedroom aircons) when there are some; else that
     weekday's half-hour; else that half-hour on any day."""
     if when.hour in NIGHT_HOURS:
-        v = (base.get("night") or {}).get(_slot(when))
+        # weekend or weekday nights like tonight first, then all of them
+        v = (base.get("night_wk") or {}).get((_weekend(when), _slot(when)))
+        if v is None:
+            v = (base.get("night") or {}).get(_slot(when))
         if v is not None:
             return v
     v = base["day"].get((when.weekday(), _slot(when)))
@@ -1310,6 +1327,14 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     spare = avail - need
     out.update(available_kwh=round(avail, 1), house_kwh=round(need, 1), spare_kwh=round(spare, 1),
                capacity_kwh=cap, reserve_pct=res)
+    if not _check:
+        # the night's plan hour by hour, for the morning review
+        hrs, t = [], now
+        while t < until:
+            nxt = min(until, (t + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0))
+            hrs.append({"h": t.hour, "kwh": round(house_need_kwh(base, t, nxt, fc, k), 2)})
+            t = nxt
+        out["need_by_hour"] = hrs
     # What the plan assumes, said out loud: the average the house is planned
     # to draw from the battery until the hand-over (the middle of
     # nights like tonight), against what it's drawing right now (the last
@@ -1450,10 +1475,17 @@ def snapshot_tonight(config: dict, attrs: dict, now: datetime | None = None,
     until = now.replace(hour=uh, minute=um, second=0, microsecond=0)
     if until <= now:
         until += timedelta(days=1)
+    cap = _capacity(config)
+    soc = attrs.get("battery_pct")
     entry = {"night": night, "from": db.to_utc_iso(now.astimezone(db.UTC)),
              "until": db.to_utc_iso(until.astimezone(db.UTC)), "until_local": p["until"],
              "predicted_kwh": p["house_kwh"], "night_temp": p.get("night_temp"),
-             "basis": p.get("night_basis")}
+             "basis": p.get("night_basis"), "weekend": _weekend(now),
+             # what the battery should have left at the hand-over, and the
+             # plan hour by hour — to say afterwards where it went wrong
+             "start_kwh": round(soc / 100 * cap, 1) if soc is not None else None,
+             "left_kwh": round(soc / 100 * cap - p["house_kwh"], 1) if soc is not None else None,
+             "hours": p.get("need_by_hour")}
     log_ = (log_ + [entry])[-NIGHT_LOG_KEEP:]
     db.set_json_setting(NIGHT_LOG_KEY, log_)
     return entry
@@ -1469,19 +1501,29 @@ def measure_night(entry: dict, config: dict | None = None) -> dict:
             car_kw[ts] = ev_kw(st["amps"], config)
     house = car = batt = 0.0
     n = 0
+    by_hour: dict[int, float] = {}
+    last_soc = None
     for r in rows:
         if r["ts"] < entry["from"] or r["load_w"] is None:
             continue
         n += 1
+        if r["soc"] is not None:
+            last_soc = r["soc"]
         c = car_kw.get(r["ts"], 0.0)
         pv = (r["pv_w"] or 0.0) / 1000
-        house += max(0.0, r["load_w"] / 1000 - c - pv) / INVERTER_EFF * 5 / 60
+        h_kwh = max(0.0, r["load_w"] / 1000 - c - pv) / INVERTER_EFF * 5 / 60
+        house += h_kwh
+        hr = _local(r["ts"]).hour
+        by_hour[hr] = by_hour.get(hr, 0.0) + h_kwh
         car += c * 5 / 60
         if r["battery_w"] is not None and r["battery_w"] < 0:
             batt += -r["battery_w"] / 1000 * 5 / 60
     expected = (end - start).total_seconds() / 300
+    cap = _capacity(config or {})
     return {"house_kwh": round(house, 1), "car_kwh": round(car, 1), "battery_kwh": round(batt, 1),
-            "cover": round(n / expected, 2) if expected else 0.0}
+            "cover": round(n / expected, 2) if expected else 0.0,
+            "left_kwh": round(last_soc / 100 * cap, 1) if last_soc is not None else None,
+            "hours": {str(h): round(v, 2) for h, v in by_hour.items()}}
 
 
 def night_check(config: dict, now: datetime) -> dict:
@@ -1500,7 +1542,7 @@ def night_check(config: dict, now: datetime) -> dict:
     if changed:
         db.set_json_setting(NIGHT_LOG_KEY, log_)
     good = [e for e in done if e["actual"]["cover"] >= CHECK_MIN_COVER and e["predicted_kwh"] > 0]
-    out = {"last_night": None, "check_avg_pct": None, "check_nights": 0}
+    out = {"last_night": None, "check_avg_pct": None, "check_nights": 0, "patterns": []}
     if done:
         e = done[-1]
         a = e["actual"]
@@ -1509,7 +1551,10 @@ def night_check(config: dict, now: datetime) -> dict:
             "house_kwh": a["house_kwh"], "car_kwh": a["car_kwh"], "battery_kwh": a["battery_kwh"],
             "night_temp": e.get("night_temp"), "enough_data": a["cover"] >= CHECK_MIN_COVER,
             "diff_pct": round((a["house_kwh"] - e["predicted_kwh"]) / e["predicted_kwh"] * 100)
-            if e["predicted_kwh"] > 0 and a["cover"] >= CHECK_MIN_COVER else None}
+            if e["predicted_kwh"] > 0 and a["cover"] >= CHECK_MIN_COVER else None,
+            "left_planned_kwh": e.get("left_kwh"), "left_kwh": a.get("left_kwh"),
+            "worst_hour": _worst_hour(e)}
+    out["patterns"] = night_patterns(good)
     recent = good[-7:]
     if recent:
         out["check_avg_pct"] = round(sum(abs(x["actual"]["house_kwh"] - x["predicted_kwh"]) / x["predicted_kwh"]
@@ -1517,6 +1562,74 @@ def night_check(config: dict, now: datetime) -> dict:
         out["check_bias_pct"] = round(sum((x["actual"]["house_kwh"] - x["predicted_kwh"]) / x["predicted_kwh"]
                                           for x in recent) / len(recent) * 100)
         out["check_nights"] = len(recent)
+    return out
+
+
+def _hour_misses(e: dict) -> dict[int, float]:
+    """kWh over (+) or under (-) the plan, hour by hour, for one night."""
+    plan_h = {x["h"]: x["kwh"] for x in (e.get("hours") or [])}
+    act = (e.get("actual") or {}).get("hours") or {}
+    return {h: act.get(str(h), 0.0) - p for h, p in plan_h.items()}
+
+
+def _hhr(h: int) -> str:
+    return datetime(2000, 1, 1, h).strftime("%-I %p").lower()
+
+
+def _worst_hour(e: dict) -> dict | None:
+    m = _hour_misses(e)
+    if not m:
+        return None
+    h = max(m, key=lambda x: abs(m[x]))
+    return {"h": h, "label": f"{_hhr(h)}–{_hhr((h + 1) % 24)}", "kwh": round(m[h], 1)} if abs(m[h]) >= 0.3 else None
+
+
+PATTERN_MIN = 2                  # nights in a group before saying anything about it
+PATTERN_GAP = 10                 # percentage points between groups worth a mention
+
+
+def night_patterns(nights: list[dict]) -> list[str]:
+    """What the misses have in common, in plain words: overall lean,
+    weekends against weekdays, hot nights against mild, and the hours the
+    extra (or the saving) keeps landing in."""
+    if len(nights) < 3:
+        return []
+    miss = lambda e: (e["actual"]["house_kwh"] - e["predicted_kwh"]) / e["predicted_kwh"] * 100
+    avg = lambda xs: sum(xs) / len(xs)
+    out = []
+    all_m = [miss(e) for e in nights]
+    lean = avg(all_m)
+    if abs(lean) >= 8:
+        out.append(f"Over the last {len(nights)} nights the house used {abs(round(lean))}% "
+                   f"{'more' if lean > 0 else 'less'} than planned on average.")
+    else:
+        out.append(f"The last {len(nights)} nights came in within {max(1, round(avg([abs(x) for x in all_m])))}% "
+                   f"of the plan on average.")
+
+    def split(name_a, a, name_b, b):
+        if len(a) >= PATTERN_MIN and len(b) >= PATTERN_MIN:
+            ma, mb = avg([miss(e) for e in a]), avg([miss(e) for e in b])
+            if abs(ma - mb) >= PATTERN_GAP:
+                hi, lo, mh, ml = (name_a, name_b, ma, mb) if ma > mb else (name_b, name_a, mb, ma)
+                out.append(f"{hi} nights run {round(mh):+d}% against the plan, {lo.lower()} nights {round(ml):+d}%.")
+
+    split("Weekend", [e for e in nights if e.get("weekend")], "Weekday", [e for e in nights if not e.get("weekend")])
+    temps = [e for e in nights if e.get("night_temp") is not None]
+    if temps:
+        hot_t = 22
+        split(f"Warm (≥{hot_t} °C)", [e for e in temps if e["night_temp"] >= hot_t],
+              "Cooler", [e for e in temps if e["night_temp"] < hot_t])
+    # the hours the miss keeps landing in, over every night with an hour plan
+    per: dict[int, list] = {}
+    for e in nights:
+        for h, v in _hour_misses(e).items():
+            per.setdefault(h, []).append(v)
+    per = {h: avg(v) for h, v in per.items() if len(v) >= PATTERN_MIN}
+    if per:
+        h = max(per, key=lambda x: abs(per[x]))
+        if abs(per[h]) >= 0.3:
+            out.append(f"Most of the {'extra' if per[h] > 0 else 'saving'} is {_hhr(h)}–{_hhr((h + 1) % 24)}: "
+                       f"{abs(round(per[h], 1))} kWh a night {'over' if per[h] > 0 else 'under'} the plan.")
     return out
 
 
