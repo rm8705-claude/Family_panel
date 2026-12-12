@@ -878,6 +878,20 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
     def ok(d):
         return d["low_at"] is None and plan_night(d)["spare_kwh"] >= 0.3
 
+    # The car is judged against the same day without it: on a night that is
+    # short anyway (a hot one, the aircons on), a car that leaves the
+    # evening battery where it would have been is not the problem — the sun
+    # fills it either way — so it isn't told to unplug for it.
+    base_spare = plan_night(day)["spare_kwh"]
+
+    def car_ok(d):
+        if d["low_at"] is not None and day["low_at"] is None:
+            return False
+        if d["low_at"] is not None and d["low_at"] < day["low_at"] - timedelta(minutes=15):
+            return False
+        sp = plan_night(d)["spare_kwh"]
+        return sp >= 0.3 or sp >= base_spare - 0.3
+
     out = {"at": _hhmm(now), "until": _hhmm(until), **pack(day),
            "full_at": _hhmm(day["full_at"]) if day["full_at"] else None,
            "export_kwh": round(day["export_kwh"], 1),
@@ -899,7 +913,7 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
     if seen:
         # the car on until sunset: still fine for tonight? if not, unplug when?
         withcar = _run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw, car_until=car_end)
-        car = {"amps": seen["amps"], **pack(withcar), "ok": ok(withcar), "stop_by": None,
+        car = {"amps": seen["amps"], **pack(withcar), "ok": car_ok(withcar), "stop_by": None,
                "rain_near": bool(rain_near), "until": _hhmm(car_end)}
         # when the sun stops covering the house and the car (cloud, or just
         # the afternoon): from then the car is drawing on the battery
@@ -913,7 +927,7 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
         if not car["ok"]:
             t = car_end - timedelta(minutes=15)
             while t > now:
-                if ok(_run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw, car_until=t)):
+                if car_ok(_run_day(base_day, pv_at, config, soc, now, free, car_kw=car_kw, car_until=t)):
                     car["stop_by"] = _hhmm(t)
                     break
                 t -= timedelta(minutes=15)
@@ -935,11 +949,11 @@ def outlook(config: dict, soc: float, now: datetime, base_day: dict, rows: list,
         frm = max(now, sch[0])
         run = lambda end: _run_day(base_day, pv_at, config, soc, now, free, car_kw=ev_kw(a, config),
                                    car_from=frm, car_until=end)
-        w = {"amps": a, "from": _hhmm(frm), "until": _hhmm(car_end), "ok": ok(run(car_end)), "stop_by": None}
+        w = {"amps": a, "from": _hhmm(frm), "until": _hhmm(car_end), "ok": car_ok(run(car_end)), "stop_by": None}
         if not w["ok"]:
             t = car_end - timedelta(minutes=15)
             while t > frm:
-                if ok(run(t)):
+                if car_ok(run(t)):
                     w["stop_by"] = _hhmm(t)
                     break
                 t -= timedelta(minutes=15)

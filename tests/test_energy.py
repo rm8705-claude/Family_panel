@@ -1046,3 +1046,19 @@ def test_patterns_say_what_the_misses_have_in_common():
 def test_no_patterns_from_too_few_nights():
     db.set_json_setting(energy.NIGHT_LOG_KEY, [_night("2026-12-01", 10, 14)])
     assert energy.night_check(CFG, datetime(2026, 12, 5, 9, 0, tzinfo=db.LOCAL_TZ))["patterns"] == []
+
+
+def test_morning_car_is_not_blamed_for_a_night_that_is_short_anyway():
+    # A sunny day fills the battery with or without the car, but a heavy
+    # night (aircon) is short regardless: the car isn't the problem, so
+    # the morning must not say unplug.
+    now = datetime(2026, 12, 5, 7, 0, tzinfo=db.LOCAL_TZ)
+    cfg = dict(CFG, battery_kwh=10, car_schedule="10:00-15:00")   # small battery: short night anyway
+    fc = _setup(now, load_kw=1.0)
+    rows = energy._rows(now - timedelta(weeks=8))
+    base = energy.baseline(now, config=cfg, rows=rows)
+    k = energy.roof_factor(fc, now)
+    o = energy.outlook(cfg, 60, now, base, rows, fc, k, {"amps": 8}, False)
+    assert o["full_at"]                                   # the sun fills it anyway
+    assert o["tonight"]["spare_kwh"] < 0.3                # tonight short without the car too
+    assert o["car"]["ok"] and o["car"]["stop_by"] is None
