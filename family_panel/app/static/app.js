@@ -1778,7 +1778,7 @@
   }
 
   /* One card for every bin_day tile — two houses, two rows, each under its
-     own label (the tile's label: "Mortlake", "Graceville"). */
+     own label (the tile’s label: "Corinda", "Graceville"). */
   function binDayCard() {
     var ts = ((D.ha && D.ha.tiles) || []).filter(function (x) { return x.type === 'bin_day'; });
     var body;
@@ -9751,7 +9751,7 @@
         entity: 'fan.bedroom_dyson', label: 'Dyson', type: 'fan', allow_action: true,
         state: 'on', attrs: { on: true, percentage: 40, oscillating: true, preset_mode: 'auto' }
       },
-      { entity: 'binary_sensor.bin_a', label: 'Mortlake', type: 'bin_day', state: 'off',
+      { entity: 'binary_sensor.bin_a', label: 'Corinda', type: 'bin_day', state: 'off',
         attrs: { due: false, bins: ['Red', 'Yellow'], day: 'Tuesday', approx_time: '6am' } },
       { entity: 'binary_sensor.bin_b', label: 'Graceville', type: 'bin_day', state: 'off',
         attrs: { due: false, bins: ['Red', 'Green'], day: 'Thursday', approx_time: null } },
