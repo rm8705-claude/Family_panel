@@ -5029,6 +5029,24 @@
     var p = saverLines();
     if (!p) { host.hidden = true; return; }
     var pct = p.f.pct != null ? Math.round(p.f.pct) : null;
+    if (state.skin === 'studio') {
+      /* labels over numbers, then one status line each for tonight and the car */
+      var f = p.f;
+      var st = function (k, v, u) {
+        return '<div class="svs-st"><span class="svs-k">' + k + '</span><span class="svs-v mono">' + v +
+          '<span class="svs-u">' + u + '</span></span></div>';
+      };
+      var gk = f.exporting ? 'Grid out' : (f.importing ? 'Grid in' : 'Grid');
+      var bad = /runs (out|low)/i.test(p.night);
+      host.innerHTML = '<div class="svs-row">' + st('Battery', pct != null ? pct : '–', '%') +
+        st('Solar', kw(f.pv), 'kW') + st('House', kw(f.load), 'kW') +
+        st(gk, f.exporting || f.importing ? kw(Math.abs(f.grid)) : '0.0', 'kW') + '</div>' +
+        (p.night ? '<div class="svs-line"><span class="svs-dot' + (bad ? ' is-warn' : '') + '"></span>' +
+          esc(p.night) + '</div>' : '') +
+        (p.car ? '<div class="svs-line"><span class="svs-dot is-car"></span>' + esc(p.car.replace(/^Car: /, 'Car · ')) + '</div>' : '');
+      host.hidden = false;
+      return;
+    }
     host.innerHTML = '<div class="svp-row">' +
       '<span class="svp-bat mono">' + (pct != null ? pct + '%' : '–') + '</span>' +
       '<span class="svp-bar"><i style="width:' + (pct || 0) + '%"></i></span>' +
