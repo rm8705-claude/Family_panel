@@ -5159,9 +5159,64 @@
     host.hidden = false;
   }
 
+  /* The Studio energy panel's flow: the same hub layout as the energy tile,
+     full size, with each node's figure beside it and the kW on every live
+     arm. Redrawn on each poll. */
+  function hubFlow(f) {
+    var W = 400, H = 380, R = 34, c = [200, 190];
+    var N = { s: [200, 50], h: [200, 330], b: [60, 190], g: [340, 190] };
+    function cut(a, b, ra, rb) {
+      var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.sqrt(dx * dx + dy * dy) || 1;
+      return 'M' + (a[0] + dx * ra / L).toFixed(1) + ' ' + (a[1] + dy * ra / L).toFixed(1) +
+        ' L' + (b[0] - dx * rb / L).toFixed(1) + ' ' + (b[1] - dy * rb / L).toFixed(1);
+    }
+    var dead = f.dead;
+    function arm(n, out, w, cls) {
+      var live = !dead && w != null && w > W_DEAD;
+      var d = out ? cut(c, N[n], 0, R + 4) : cut(N[n], c, R + 4, 0);
+      var mx = (c[0] + N[n][0]) / 2, my = (c[1] + N[n][1]) / 2;
+      var vert = N[n][0] === c[0];
+      return '<path class="hf-path" d="' + d + '"/>' +
+        (live ? '<path class="hf-live ' + cls + '" d="' + d + '"/>' +
+          '<text class="hf-kw" x="' + (vert ? mx + 12 : mx) + '" y="' + (vert ? my + 5 : my - 12) +
+          '" text-anchor="' + (vert ? 'start' : 'middle') + '">' + esc(kwUnit(w)) + '</text>' : '');
+    }
+    function node(k, g, on, cls) {
+      var p = N[k];
+      return '<g class="hf-node ' + cls + (on ? ' is-on' : '') + '"><circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + R + '"/>' +
+        (k === 'b' ? g : '<g transform="translate(' + (p[0] - 16.8) + ',' + (p[1] - 16.8) + ') scale(1.4)">' + g + '</g>') + '</g>';
+    }
+    function lab(x, y, k, v, a) {
+      return '<text class="hf-k" x="' + x + '" y="' + y + '" text-anchor="' + a + '">' + esc(k) + '</text>' +
+        '<text class="hf-v" x="' + x + '" y="' + (y + 22) + '" text-anchor="' + a + '">' + esc(v) + '</text>';
+    }
+    var b = N.b, pct = f.pct == null ? 0 : Math.max(0, Math.min(100, f.pct)), fh = 24 * pct / 100;
+    var bat = '<rect x="' + (b[0] - 11) + '" y="' + (b[1] - 13) + '" width="22" height="28" rx="4"/>' +
+      '<path d="M' + (b[0] - 4) + ' ' + (b[1] - 16) + 'h8"/>' +
+      '<rect class="hf-fill" x="' + (b[0] - 8) + '" y="' + (b[1] + 12 - fh).toFixed(1) + '" width="16" height="' + fh.toFixed(1) + '" rx="1.5"/>';
+    var homeCls = flowLive(f, 'sh') ? 'f-sun' : flowLive(f, 'bh') ? 'f-bat' : 'f-grid';
+    var houseW = f.load;
+    var batW = f.charging ? f.bat : (f.discharging ? -f.bat : null);
+    var gridW = f.exporting ? f.grid : (f.importing ? -f.grid : null);
+    return '<svg class="hf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Power flow" fill="none" ' +
+      'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      arm('s', false, f.producing ? f.pv : null, 'f-sun') +
+      arm('h', true, houseW, homeCls) +
+      arm('b', !f.discharging, batW, f.charging ? 'f-sun' : 'f-bat') +
+      arm('g', !f.importing, gridW, f.importing ? 'f-grid' : 'f-sun') +
+      '<circle class="hf-hub" cx="' + c[0] + '" cy="' + c[1] + '" r="4"/>' +
+      node('s', GLYPH.sun, f.producing, 'is-sun') + node('h', GLYPH.house, false, 'is-home') +
+      node('b', bat, f.charging || f.discharging, 'is-bat') + node('g', GLYPH.pylon, f.exporting || f.importing, 'is-grid') +
+      lab(N.s[0] + R + 14, N.s[1] - 4, 'Solar', f.pv == null ? '—' : kwUnit(f.pv), 'start') +
+      lab(N.h[0] + R + 14, N.h[1] - 4, 'House', f.load == null ? '—' : kwUnit(f.load), 'start') +
+      lab(b[0], b[1] + R + 24, 'Battery', f.pct == null ? '—' : Math.round(f.pct) + '%', 'middle') +
+      lab(N.g[0], N.g[1] + R + 24, 'Grid', f.exporting ? 'Out' : f.importing ? 'In' : 'Idle', 'middle') +
+      '</svg>';
+  }
+
   function solarSheetHtml(t) {
     return '<button class="close-x pf-close" data-act="close-sheet" aria-label="Close">' + ICON.close + '</button>' +
-      '<div class="pf-diagram">' + pfSvg() + '</div>' +
+      '<div class="pf-diagram">' + (state.skin === 'studio' ? '<div id="pfHub"></div>' : pfSvg()) + '</div>' +
       '<div class="pf-side">' +
       '<div class="pf-title">' + esc(t.label || 'Solar') + '</div>' +
       '<div class="pf-figs">' +
@@ -5204,6 +5259,8 @@
     var f = solarFlow(t);
     var off = D.ha && D.ha.available === false;
 
+    var hub = byId('pfHub');
+    if (hub) hub.innerHTML = hubFlow(f);
     var svgEl = host.querySelector('.pf-svg');
     if (svgEl) svgEl.classList.toggle('is-ghost', f.dead);
 

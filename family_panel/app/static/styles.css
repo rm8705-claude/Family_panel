@@ -6674,3 +6674,31 @@ html[data-skin="studio"] .sleep-ev.is-ok .ev-big { color: #4CC38A; }
 html[data-skin="studio"] .sleep-ev.is-warn .ev-big { color: #FF9F45; }
 html[data-skin="studio"] .sleep-ev .ev-sub-c { display: none; }
 html[data-skin="studio"] .sleep-trip .tc-big { font-weight: 600; }
+
+/* the rain note sits under the clock and date, not on top of them */
+html[data-skin="studio"] .sv-rainchip { top: 17.5rem; left: 4rem; }
+@media (max-height: 640px) {
+  html[data-skin="studio"] .sv-rainchip { top: 12.75rem; left: 2.5rem; }
+}
+
+/* ---- studio energy panel flow (app.js hubFlow) ---- */
+.hf { display: block; width: 100%; height: auto; color: var(--ink-3); }
+.hf-path { stroke: var(--hair); stroke-width: 1.6; }
+.hf-live { stroke-width: 4; stroke-dasharray: 3 11; stroke: var(--ink-2); animation: hf-dash 1s linear infinite; }
+.hf-live.f-sun { stroke: var(--star); }
+.hf-live.f-bat { stroke: var(--ok); }
+.hf-live.f-grid { stroke: var(--ink-2); }
+@keyframes hf-dash { to { stroke-dashoffset: -14; } }
+@media (prefers-reduced-motion: reduce) { .hf-live { animation: none; } }
+.hf-node circle { fill: var(--card); stroke: var(--hair); stroke-width: 1.6; }
+.hf-node.is-sun.is-on { color: var(--star); }
+.hf-node.is-sun.is-on circle { stroke: var(--star); }
+.hf-node.is-bat { color: var(--ok); }
+.hf-node.is-home { color: var(--ink); }
+.hf-fill { fill: currentColor; stroke: none; }
+.hf-hub { fill: var(--ink-3); stroke: none; }
+.hf text { stroke: none; font-family: var(--sans); }
+.hf-k { fill: var(--ink-3); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.hf-v { fill: var(--ink); font-size: 18px; font-weight: 500; }
+.hf-kw { fill: var(--ink-2); font-size: 13px; font-weight: 500; }
+#pfHub { width: 100%; }
