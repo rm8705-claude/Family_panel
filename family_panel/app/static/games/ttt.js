@@ -54,9 +54,9 @@
 
   var CSS = '.g-ttt{height:100%;display:grid;place-items:center}' +
     '.g-ttt-b{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(100%,calc(100vh - 14rem),36rem);aspect-ratio:1}' +
-    '.g-ttt-c{border:0;border-radius:18px;background:var(--card-2);display:grid;place-items:center;padding:16%;cursor:pointer}' +
+    '.g-ttt-c{border:0;border-radius:18px;background:var(--card);box-shadow:0 0 0 1px var(--hair);display:grid;place-items:center;padding:16%;cursor:pointer}' +
     '.g-ttt-c svg{width:100%;height:100%}' +
-    '.g-ttt-c.is-win{background:color-mix(in srgb,var(--c) 18%,var(--card-2))}' +
+    '.g-ttt-c.is-win{background:color-mix(in srgb,var(--c) 18%,var(--card))}' +
     '.g-ttt-c .mk{width:100%;height:100%;display:block;animation:g-ttt-in .2s ease-out}' +
     '@keyframes g-ttt-in{from{transform:scale(.6);opacity:0}}' +
     '@media (prefers-reduced-motion: reduce){.g-ttt-c .mk{animation:none}}';
