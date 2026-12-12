@@ -910,3 +910,31 @@ def test_notify_sends_to_each_phone(monkeypatch):
     assert calls[0][1]["data"]["url"] == "http://x:8080" and calls[0][1]["data"]["tag"] == "car"
     with pytest.raises(ValueError):
         ha.notify("notify.bad name", "T", "M")
+
+
+def test_self_update_installs_only_when_github_is_newer(monkeypatch):
+    import jobs
+    calls = []
+
+    class R:
+        def __init__(self, data=None):
+            self.data = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": self.data}
+    info = {"slug": "abc_family_panel", "version": "0.64.0", "version_latest": "0.65.0", "update_available": True}
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+    monkeypatch.setattr(jobs.requests, "post", lambda url, **kw: calls.append(url) or R())
+    monkeypatch.setattr(jobs.requests, "get", lambda url, **kw: R(info))
+    jobs.self_update({})
+    assert calls == ["http://supervisor/store/reload", "http://supervisor/store/addons/abc_family_panel/update"]
+    calls.clear()
+    info["update_available"] = False
+    jobs.self_update({})
+    assert calls == ["http://supervisor/store/reload"]
+    calls.clear()
+    jobs.self_update({"auto_update": False})
+    assert calls == []

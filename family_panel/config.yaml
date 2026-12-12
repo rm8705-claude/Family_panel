@@ -5,7 +5,7 @@
 # together whenever you ship a change (see the repo's `ship` skill).
 name: "Family Panel"
 description: "Self-hosted family wall calendar: shared calendar, chores, lists, meal planner and Home Assistant tiles."
-version: "0.64.0"
+version: "0.65.0"
 slug: "family_panel"
 url: "https://github.com/rm8705-claude/family_panel"
 arch:
@@ -24,7 +24,11 @@ ports_description:
 map:
   - media:ro
 homeassistant_api: true
-hassio_api: false
+# The Supervisor API, as "manager", is only for auto_update: the panel asks
+# the Supervisor to re-read this repo and, if a newer version is there, to
+# install it (app/jobs.py self_update). Turn auto_update off and it's unused.
+hassio_api: true
+hassio_role: manager
 options:
   # Keep every `id` lowercase. ics_feeds[].person and the chore/star tables all
   # match on it exactly, so a stray capital silently orphans a calendar feed.
@@ -257,6 +261,7 @@ options:
   car_battery_kwh: 65
   car_kwh_per_100km: 16
   car_notify: ""
+  auto_update: true
   car_notify_url: ""
   import_c_per_kwh: 49.0875
   tariff_peak: "16:00-21:00"
@@ -364,6 +369,7 @@ schema:
   car_battery_kwh: "float?"
   car_kwh_per_100km: "float?"
   car_notify: "str?"
+  auto_update: "bool?"
   car_notify_url: "str?"
   import_c_per_kwh: "float?"
   tariff_peak: "str?"

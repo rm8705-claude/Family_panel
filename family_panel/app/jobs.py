@@ -232,6 +232,44 @@ def car_notify(config: dict) -> None:
         db.mark_sync("car_notify", False, str(e)[:200])
 
 
+SUPERVISOR = "http://supervisor"
+UPDATE_EVERY_MIN = 15
+
+
+def self_update(config: dict) -> None:
+    """Every 15 minutes: have the Supervisor re-read the add-on repo and, if
+    GitHub has a newer version than the one running, install it — the same
+    as pressing Update in Home Assistant. The Supervisor does the work, so
+    this container being stopped part-way is expected. auto_update: false
+    turns it off; outside the add-on (no SUPERVISOR_TOKEN) it does nothing."""
+    import os
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token or config.get("auto_update") is False:
+        return
+    h = {"Authorization": f"Bearer {token}"}
+    try:
+        requests.post(f"{SUPERVISOR}/store/reload", headers=h, timeout=120).raise_for_status()
+        r = requests.get(f"{SUPERVISOR}/addons/self/info", headers=h, timeout=20)
+        r.raise_for_status()
+        info = r.json().get("data") or {}
+        if not info.get("update_available"):
+            db.mark_sync("auto_update", True, f"up to date (v{info.get('version')})")
+            return
+        slug, new = info.get("slug"), info.get("version_latest")
+        log.info("auto-update: v%s -> v%s", info.get("version"), new)
+        db.mark_sync("auto_update", True, f"updating to v{new}")
+        try:
+            # the Supervisor stops this container to swap it, so the reply
+            # may never come — that's the update working, not failing
+            requests.post(f"{SUPERVISOR}/store/addons/{slug}/update", headers=h,
+                          json={"backup": False}, timeout=600)
+        except requests.RequestException:
+            pass
+    except Exception as e:
+        log.warning("auto-update check failed: %s", e)
+        db.mark_sync("auto_update", False, str(e)[:200])
+
+
 def sample_energy(config: dict) -> None:
     """Every 5 minutes: the Sungrow's house load, PV, battery and charge
     level, for the EV charging planner (energy.py). Read from the states the
@@ -368,6 +406,8 @@ def start(config: dict) -> BackgroundScheduler:
     add("announce", announce_leave, 1)
     # House energy every 5 minutes, for the EV charging planner.
     add("energy", sample_energy, 5)
+    # new versions from GitHub, installed without a trip to Home Assistant
+    add("auto_update", self_update, UPDATE_EVERY_MIN)
     add("ha", poll_ha, mins.get("ha", 0.25))
     # photos change rarely; 6-hourly keeps a shared album fresh same-day
     # without hammering Google's share pages
