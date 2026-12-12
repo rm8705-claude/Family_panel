@@ -489,6 +489,35 @@ def call_action(entity: str, action: str, value=None) -> None:
     r.raise_for_status()
 
 
+def notify(services, title: str, message: str, url: str | None = None, tag: str | None = None) -> list[str]:
+    """Push a notification through the Home Assistant phone app: each
+    `notify.mobile_app_*` service named (a list, or one comma-separated
+    string). Time-sensitive on iPhone so it breaks through Focus; a tag so a
+    newer one replaces the last; tapping it opens `url`. Returns the
+    services that took it."""
+    if isinstance(services, str):
+        services = [x.strip() for x in services.split(",")]
+    base, token = _api_base()
+    data = {"push": {"interruption-level": "time-sensitive"}}
+    if url:
+        data.update(url=url, clickAction=url)
+    if tag:
+        data["tag"] = tag
+    sent = []
+    for svc in services or []:
+        svc = str(svc).strip()
+        if not svc:
+            continue
+        name = svc.split(".", 1)[1] if svc.startswith("notify.") else svc
+        if not re.fullmatch(r"[a-z0-9_]+", name):
+            raise ValueError(f"not a notify service: {svc}")
+        r = requests.post(f"{base}/services/notify/{name}", headers=_headers(token),
+                          json={"title": title, "message": message, "data": data}, timeout=TIMEOUT)
+        r.raise_for_status()
+        sent.append("notify." + name)
+    return sent
+
+
 def play_shuffled(entity: str, source: str) -> None:
     """Start a Sonos favourite playlist shuffled, from a random track.
 

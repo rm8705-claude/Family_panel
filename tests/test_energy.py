@@ -859,3 +859,54 @@ def test_car_endpoint(client):
     assert client.post("/api/energy/car", json={"plugged": "yes"}).status_code == 400
     r = client.post("/api/energy/car", json={"plugged": False})
     assert r.get_json()["car"]["plugged"] is False
+
+
+def _p(**kw):
+    base = {"detected": True, "free_now": False, "solar_now": False, "outlook": None, "now": None}
+    return {**base, **kw}
+
+
+def test_car_alert_daytime_15_minutes_before_the_unplug_time():
+    day = lambda stop, ok=False: {"evening": "16:30", "car": {"ok": ok, "stop_by": stop}}
+    t = datetime(2026, 12, 12, 14, 0, tzinfo=db.LOCAL_TZ)
+    assert energy.car_alert(_p(outlook=day("15:30")), t) is None               # too early
+    a = energy.car_alert(_p(outlook=day("15:30")), t.replace(minute=0, hour=15, second=0) + timedelta(minutes=20))
+    assert a["kind"] == "soon" and a["title"] == "Unplug the car by 3:30 pm"
+    assert energy.car_alert(_p(outlook=day(None)), t)["kind"] == "now"
+    assert energy.car_alert(_p(outlook=day(None, ok=True)), t) is None
+    assert energy.car_alert(_p(detected=False, outlook=day(None)), t) is None   # car not on
+    assert energy.car_alert(_p(free_now=True, outlook=day(None)), t) is None
+
+
+def test_car_alert_at_night_and_past_midnight():
+    t = datetime(2026, 12, 12, 23, 50, tzinfo=db.LOCAL_TZ)
+    cur = {"hours": 0.4, "all_night": False, "stop_by": "00:02"}
+    a = energy.car_alert(_p(now=cur), t)
+    assert a["kind"] == "soon" and "12:02 am" in a["title"]
+    assert energy.car_alert(_p(now={**cur, "all_night": True}), t) is None
+    assert energy.car_alert(_p(now={"hours": 0, "all_night": False, "stop_by": None}), t)["kind"] == "now"
+
+
+def test_car_alert_is_sent_once_not_every_five_minutes():
+    t = datetime(2026, 12, 12, 23, 0, tzinfo=db.LOCAL_TZ)
+    p = _p(now={"hours": 0, "all_night": False, "stop_by": None})
+    assert energy.car_alert_due(p, t)["kind"] == "now"
+    assert energy.car_alert_due(p, t + timedelta(minutes=5)) is None
+    assert energy.car_alert_due(p, t + timedelta(hours=3, minutes=5))["kind"] == "now"
+
+
+def test_notify_sends_to_each_phone(monkeypatch):
+    import ha
+    calls = []
+
+    class R:
+        def raise_for_status(self):
+            pass
+    monkeypatch.setattr(ha, "_api_base", lambda: ("http://ha/api", "tok"))
+    monkeypatch.setattr(ha.requests, "post", lambda url, **kw: calls.append((url, kw["json"])) or R())
+    sent = ha.notify("notify.mobile_app_a, mobile_app_b", "T", "M", url="http://x:8080", tag="car")
+    assert sent == ["notify.mobile_app_a", "notify.mobile_app_b"]
+    assert calls[0][0] == "http://ha/api/services/notify/mobile_app_a"
+    assert calls[0][1]["data"]["url"] == "http://x:8080" and calls[0][1]["data"]["tag"] == "car"
+    with pytest.raises(ValueError):
+        ha.notify("notify.bad name", "T", "M")

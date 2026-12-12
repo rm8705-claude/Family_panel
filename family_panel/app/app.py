@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import db
 from config import BASE_DIR, load_config, env
 
-APP_VERSION = "0.63.0"
+APP_VERSION = "0.64.0"
 
 CONFIG = load_config()
 db.init_db(CONFIG)
@@ -1018,12 +1018,23 @@ def api_energy_ev():
     """EV charging from the home battery: is the car on (inferred from the
     load), will the battery last until solar takes over, and at 6 / 8 / 10 A
     how long the car can charge. Advice only."""
+    try:
+        amps = int(request.args["amps"]) if request.args.get("amps") else None
+    except ValueError:
+        amps = None
+    p = ev_plan(amps)
+    return jsonify({"available": False} if p is None else {"available": True, **p})
+
+
+def ev_plan(amps: int | None = None) -> dict | None:
+    """The EV plan from the cached HA states, weather and radar — shared by
+    the endpoint above and the car-alert job. None with no solar tile."""
     import energy
     import ha
     import weather
     tile = next((t for t in CONFIG.get("ha_tiles", []) or [] if t.get("type") == "solar"), None)
     if not tile:
-        return jsonify({"available": False})
+        return None
     attrs = ha.solar_shape(tile, (ha.cached_states() or {}).get("states", {})).get("attrs") or {}
     w = weather.latest() or {}
     daily = w.get("daily") or []
@@ -1031,19 +1042,29 @@ def api_energy_ev():
     sunrises = {d.get("date"): d.get("sunrise") for d in daily if d.get("date") and d.get("sunrise")}
     sunrise = (daily[0] if daily else {}).get("sunrise")
     try:
-        amps = int(request.args["amps"]) if request.args.get("amps") else None
-    except ValueError:
-        amps = None
-    try:
         import radar
         rain_near = bool((radar.latest() or {}).get("rain_near"))
     except Exception:                    # noqa: BLE001 - no radar, no flag
         rain_near = False
-    return jsonify({"available": True, **energy.plan(CONFIG, attrs.get("battery_pct"),
-                                                     sunrise=sunrise, amps_now=amps,
-                                                     pv_w=attrs.get("pv_w"), load_w=attrs.get("load_w"),
-                                                     battery_w=attrs.get("battery_w"), sunrises=sunrises,
-                                                     rain_near=rain_near)})
+    return energy.plan(CONFIG, attrs.get("battery_pct"), sunrise=sunrise, amps_now=amps,
+                       pv_w=attrs.get("pv_w"), load_w=attrs.get("load_w"),
+                       battery_w=attrs.get("battery_w"), sunrises=sunrises, rain_near=rain_near)
+
+
+@app.post("/api/energy/notify-test")
+def api_energy_notify_test():
+    """Send a test push to the phones in car_notify, so setting it up can be
+    checked without waiting for the car."""
+    import ha
+    svcs = CONFIG.get("car_notify") or ""
+    if not str(svcs).strip():
+        return jsonify({"ok": False, "error": "car_notify isn't set in the add-on options"}), 400
+    try:
+        sent = ha.notify(svcs, "Family Panel", "Test — car alerts will arrive like this.",
+                         url=CONFIG.get("car_notify_url") or None, tag="car")
+    except Exception as e:                       # noqa: BLE001 - shown to the user
+        return jsonify({"ok": False, "error": str(e)[:200]}), 502
+    return jsonify({"ok": True, "sent": sent})
 
 
 @app.post("/api/energy/car")

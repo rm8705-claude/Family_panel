@@ -212,6 +212,26 @@ def announce_leave(config: dict) -> None:
         db.mark_sync("announce", False, str(e)[:200])
 
 
+def car_notify(config: dict) -> None:
+    """Every 5 minutes (with the energy sample): push "unplug the car" to the
+    phones in car_notify when the plan says so. Off when car_notify is empty."""
+    svcs = str(config.get("car_notify") or "").strip()
+    if not svcs:
+        return
+    import energy
+    import ha
+    try:
+        from app import ev_plan
+        now = datetime.now(db.LOCAL_TZ)
+        a = energy.car_alert_due(ev_plan(), now)
+        if a:
+            ha.notify(svcs, a["title"], a["message"], url=config.get("car_notify_url") or None, tag="car")
+            db.mark_sync("car_notify", True, a["title"])
+    except Exception as e:
+        log.warning("car notification failed: %s", e)
+        db.mark_sync("car_notify", False, str(e)[:200])
+
+
 def sample_energy(config: dict) -> None:
     """Every 5 minutes: the Sungrow's house load, PV, battery and charge
     level, for the EV charging planner (energy.py). Read from the states the
@@ -269,6 +289,7 @@ def sample_energy(config: dict) -> None:
             energy.snapshot_tonight(config, a, sunrises=sunrises)
         except Exception as e:
             log.warning("night prediction snapshot failed: %s", e)
+        car_notify(config)
     except Exception as e:
         log.warning("energy sample failed: %s", e)
 

@@ -1543,3 +1543,63 @@ def backfill(config: dict, tile: dict, now: datetime | None = None, fetch=None) 
                 added += cur.rowcount
     db.set_json_setting(BACKFILL_KEY, {"at": db.utc_now_iso(), "added": added, "hours": len(hours)})
     return added
+
+
+# ---------------------------------------------------------- car alert ------
+# A push to the phone when the car needs to come off the charger: the same
+# call the screensaver makes ("Unplug by 3:30 pm" / "Stop charging by
+# 1:20 am" / "Unplug now"), sent ALERT_LEAD_MIN ahead. One of each kind per
+# ALERT_QUIET_H, so a time that wobbles by five minutes doesn't buzz twice.
+ALERT_KEY = "energy:car_alert"
+ALERT_LEAD_MIN = 15
+ALERT_QUIET_H = 3
+
+
+def _at_today(now: datetime, hhmm: str) -> datetime:
+    h, m = (int(x) for x in hhmm.split(":"))
+    t = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    return t + timedelta(days=1) if t < now - timedelta(hours=12) else t
+
+
+def car_alert(p: dict, now: datetime) -> dict | None:
+    """From a plan(): {kind, title, message} if the car should come off
+    (or is about to have to), else None."""
+    if not p or not p.get("detected") or p.get("free_now") or p.get("solar_now"):
+        return None
+    ol = p.get("outlook") or {}
+    c = ol.get("car") if ol.get("evening") else None
+    if c is not None:
+        if c.get("ok"):
+            return None
+        stop = c.get("stop_by")
+        why = "to keep tonight covered"
+    else:
+        cur = p.get("now")
+        if not cur or cur.get("all_night"):
+            return None
+        stop = cur.get("stop_by") if cur.get("hours") else None
+        why = "or the house battery won't last until the sun"
+    if stop:
+        at = _at_today(now, stop)
+        if now < at - timedelta(minutes=ALERT_LEAD_MIN):
+            return None
+        if now < at:
+            t = at.strftime("%-I:%M %p").lower()
+            return {"kind": "soon", "title": "Unplug the car by " + t, "message": f"Unplug by {t} {why}."}
+    return {"kind": "now", "title": "Unplug the car now",
+            "message": "The house battery is needed for tonight — unplug the car now."}
+
+
+def car_alert_due(p: dict, now: datetime) -> dict | None:
+    """car_alert(), less anything already sent within ALERT_QUIET_H. Records
+    what it hands back, so call it only when you will send."""
+    a = car_alert(p, now)
+    if not a:
+        return None
+    sent = db.get_json_setting(ALERT_KEY) or {}
+    last = _ts(sent.get(a["kind"]))
+    if last and now - last < timedelta(hours=ALERT_QUIET_H):
+        return None
+    sent[a["kind"]] = db.to_utc_iso(now.astimezone(db.UTC))
+    db.set_json_setting(ALERT_KEY, sent)
+    return a

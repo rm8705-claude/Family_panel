@@ -4650,7 +4650,8 @@
       figs = '<p class="car-note">Set how full the car is to see what filling it takes and costs.</p>';
     }
     var warn = carWarnLine(e);
-    return seg + (warn ? '<p class="car-warn">' + esc(warn) + '</p>' : '') + slider + figs;
+    return seg + (warn ? '<p class="car-warn">' + esc(warn) + '</p>' : '') + slider + figs +
+      '<div class="car-test"><button class="btn sm ghost" data-act="car-notify-test">Send a test alert to my phone</button></div>';
   }
 
   /* grid prices by time of day (energy.car_info: cloud.parts, bands) */
@@ -7979,6 +7980,11 @@
       case 'solar-open': openSolarSheet(); break;
       case 'saver-now': saverNow(); break;
       case 'car-open': openCarSheet(); break;
+      case 'car-notify-test':
+        api('POST', '/api/energy/notify-test', {}).then(function (r) {
+          toast('Sent to ' + ((r && r.sent) || []).join(', '));
+        }, function (err) { toast(err.message || 'Couldn’t send it'); });
+        break;
       case 'car-plug': {
         var am = Number(el.dataset.amps);
         carSend(am ? { plugged: true, amps: am } : { plugged: false });
@@ -10552,6 +10558,7 @@
       out.band_now = 'shoulder'; out.c_now = 54;
       return out;
     }
+    if (path === '/api/energy/notify-test') return { ok: true, sent: ['notify.mobile_app_demo_phone'] };
     if (path === '/api/energy/car') {
       var mc = M.car || (M.car = { plugged: true, amps: 8, soc: 50 });
       if (body.plugged === false) mc.plugged = false;
