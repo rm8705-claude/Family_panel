@@ -199,6 +199,11 @@
 
   var SKINS = [
     {
+      id: 'studio', name: 'Studio', note: 'Clean, Apple Home style',
+      day:   { card: '#FFFFFF', ink: '#16161A', chrome: '#F2F1EE', hero: '#C8642A', tint: 0.12, lift: 0,    dark: false },
+      night: { card: '#161618', ink: '#F5F5F7', chrome: '#000000', hero: '#FF9F45', tint: 0.20, lift: 0.20, dark: true }
+    },
+    {
       id: 'paper', name: 'Warm paper', note: 'The original stock',
       day:   { card: '#FDFBF5', ink: '#1F2228', chrome: '#EFE9DD', hero: '#9E4B2C', tint: 0.13, lift: 0,    dark: false },
       night: { card: '#1E212A', ink: '#F2EDE3', chrome: '#111319', hero: '#E9A05A', tint: 0.20, lift: 0.20, dark: true }
@@ -1109,8 +1114,8 @@
   function readSkin() {
     try {
       var v = localStorage.getItem(SKIN_KEY);
-      return v && skinDef(v).id === v ? v : 'paper';
-    } catch (e) { return 'paper'; }         // private mode / storage disabled
+      return v && skinDef(v).id === v ? v : 'studio';
+    } catch (e) { return 'studio'; }         // private mode / storage disabled
   }
 
   function applySkin(id, opts) {
@@ -1191,7 +1196,8 @@
     byId('railWeekday').textContent = DOW_SHORT[dowOf(t)];
     byId('railDay').textContent = pad2(p[2]);
     byId('railMonth').textContent = MON_SHORT[p[1] - 1];
-    byId('railFull').textContent = fmtDMY(t);
+    byId('railFull').textContent = state.skin === 'studio'
+      ? (+p[2]) + ' ' + MON_LONG[p[1] - 1] : fmtDMY(t);
 
     var n = (D.imports && D.imports.imports && D.imports.imports.length) || 0;
 
@@ -2535,7 +2541,8 @@
        every tile in two rows, the fan, the TV, the speakers and the cameras
        counting double */
     var slots = (body.match(/class="tile[ "]/g) || []).length +
-      (body.match(/class="tile[^"]* is-(fan|tv|sonos|media|cams|aircon)[ "]/g) || []).length;
+      (body.match(/class="tile[^"]* is-(fan|tv|sonos|media|cams|aircon)[ "]/g) || []).length +
+      (state.skin === 'studio' ? (body.match(/class="tile[^"]* is-solar[ "]/g) || []).length : 0);
     return '<section class="card a-ha' + (arr ? ' is-arranging' : '') + '">' +
       (arr ? arrangeBarHtml(arr) : '') +
       '<div class="ha-row' + (Math.ceil(slots / 2) >= 7 ? ' is-dense' : '') +
@@ -2570,7 +2577,8 @@
         (t.type === 'tv' ? ' is-tv' : '') +
         (t.type === 'solar' ? ' is-solar' : '') + '"' +
         (sol ? ' data-act="solar-open" role="button" tabindex="0"' : '') + '>' +
-        '<div class="t-label">' + esc(t.label) + '</div>' + tileBody(t) +
+        '<div class="t-label">' + esc(t.type === 'solar' && state.skin === 'studio' ? 'Energy' : t.label) +
+        '</div>' + tileBody(t) +
         (off ? '' : tileActions(t)) + '</div>';
     }
   }
@@ -4478,6 +4486,14 @@
     }
 
     var note = f.dead ? null : (batteryRunNote() || solarNote(f));
+    if (state.skin === 'studio') {
+      return '<div class="sol-split"><div class="sol-txt">' +
+        '<div class="sol-main"><span class="sol-pv mono">' + (f.pct == null ? '—' : Math.round(f.pct)) +
+        '</span><span class="sol-u">%</span></div>' +
+        (note ? '<div class="sol-note' + (note.tone ? ' is-' + note.tone : '') + (note.run ? ' is-run' : '') + '">' +
+          esc(note.text) + '</div>' : '') +
+        '</div>' + solMiniFlow(f) + '</div>';
+    }
     return '<div class="sol-main">' +
       '<span class="sol-sun' + (f.producing ? ' is-on' : '') + '">' + ICON.sun + '</span>' +
       '<span class="sol-pv mono">' + kwText(f.pv) + '</span>' +
@@ -4485,6 +4501,54 @@
       '<div class="sol-chips">' + pill + grid + '</div>' +
       (note ? '<div class="sol-note' + (note.tone ? ' is-' + note.tone : '') + (note.run ? ' is-run' : '') + '">' +
         esc(note.text) + '</div>' : '');
+  }
+
+  /* The Studio skin's energy tile: the overlay's flow in miniature — solar
+     on top, battery left, grid right, house at the foot, every arm through
+     one hub. A live arm runs dashed in its source's colour, drawn in the
+     direction the power goes, same rule as the big diagram. */
+  function solMiniFlow(f) {
+    var W = 124, H = 100, R = 14, c = [62, 50];
+    var N = { s: [62, 15], h: [62, 85], b: [16, 50], g: [108, 50] };
+    function cut(a, b, ra, rb) {
+      var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.sqrt(dx * dx + dy * dy) || 1;
+      return 'M' + (a[0] + dx * ra / L).toFixed(1) + ' ' + (a[1] + dy * ra / L).toFixed(1) +
+        ' L' + (b[0] - dx * rb / L).toFixed(1) + ' ' + (b[1] - dy * rb / L).toFixed(1);
+    }
+    /* node -> hub or hub -> node, whichever way it flows */
+    function arm(n, out, live, cls) {
+      var d = out ? cut(c, N[n], 0, R + 2) : cut(N[n], c, R + 2, 0);
+      return '<path class="smf-path" d="' + d + '"/>' +
+        (live ? '<path class="smf-live ' + cls + '" d="' + d + '"/>' : '');
+    }
+    var homeCls = flowLive(f, 'sh') ? 'f-sun' : flowLive(f, 'bh') ? 'f-bat' : 'f-grid';
+    var dead = f.dead;
+    function node(k, inner, on, cls) {
+      var p = N[k];
+      return '<g class="smf-node' + (on ? ' is-on' : '') + (cls ? ' ' + cls : '') + '">' +
+        '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + R + '"/>' + inner + '</g>';
+    }
+    function glyph(k, g) {
+      var p = N[k];
+      return '<g transform="translate(' + (p[0] - 8.4) + ',' + (p[1] - 8.4) + ') scale(0.7)">' + g + '</g>';
+    }
+    var b = N.b, pct = f.pct == null ? 0 : Math.max(0, Math.min(100, f.pct));
+    var bat = '<rect x="' + (b[0] - 6) + '" y="' + (b[1] - 7) + '" width="12" height="15" rx="2.5"/>' +
+      '<rect class="smf-fill" x="' + (b[0] - 4) + '" y="' + (b[1] + 6 - 11 * pct / 100).toFixed(1) +
+      '" width="8" height="' + (11 * pct / 100).toFixed(1) + '" rx="1"/>' +
+      '<path d="M' + (b[0] - 2.5) + ' ' + (b[1] - 9) + 'h5"/>';
+    return '<svg class="smf" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+      arm('s', false, !dead && f.producing, 'f-sun') +
+      arm('h', true, !dead && f.load != null && f.load > W_DEAD, homeCls) +
+      arm('b', !f.discharging, !dead && (f.charging || f.discharging), f.charging ? 'f-sun' : 'f-bat') +
+      arm('g', !f.importing, !dead && (f.exporting || f.importing), f.importing ? 'f-grid' : 'f-sun') +
+      '<circle class="smf-hub" cx="' + c[0] + '" cy="' + c[1] + '" r="2.5"/>' +
+      node('s', glyph('s', GLYPH.sun), f.producing, 'is-sun') +
+      node('h', glyph('h', GLYPH.house), false, 'is-home') +
+      node('b', bat, f.charging || f.discharging, 'is-bat') +
+      node('g', glyph('g', GLYPH.pylon), f.exporting || f.importing, 'is-grid') +
+      '</svg>';
   }
 
   /* ---- the power-flow overlay ---- */

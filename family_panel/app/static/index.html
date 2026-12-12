@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#EFE9DD">
+<meta name="theme-color" content="#F2F1EE">
 <!-- `dark` has to be in here, and in styles.css's color-scheme, or an Android
      WebView that is allowed to darken will invert the whole panel at paint
      time while the DOM still says day — see the long note in styles.css. This
@@ -25,6 +25,7 @@
    the frame before the stylesheet lands, and app.js takes over from there. */
 (function () {
   var GROUND = {
+    studio:   ['#F2F1EE', '#000000'],
     paper:    ['#EFE9DD', '#111319'],
     slate:    ['#23262B', '#15171B'],
     eucalypt: ['#E4E7DB', '#12160F'],
@@ -32,8 +33,14 @@
     ink:      ['#F1F1EE', '#0B0B0D']
   };
   var root = document.documentElement;
-  var skin = 'paper', theme = null;
+  var skin = 'studio', theme = null;
   try {
+    /* v0.69: Studio became the default look. Move every panel onto it once;
+       after that the Settings picker owns the choice again. */
+    if (!localStorage.getItem('panel-skin-studio')) {
+      localStorage.setItem('panel-skin-studio', '1');
+      localStorage.setItem('panel-skin', 'studio');
+    }
     var q = new URLSearchParams(location.search);
     var s = q.get('skin') || localStorage.getItem('panel-skin');
     if (s && GROUND[s]) skin = s;

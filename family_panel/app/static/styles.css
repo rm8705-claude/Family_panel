@@ -6253,3 +6253,253 @@ html[data-theme="night"] select.inp {
 /* the morning check: last night against its plan, and the patterns */
 .evx-review { margin-top: 0.625rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; }
 .evx-review-l { font-size: 0.875rem; color: var(--ink-2); margin-right: 0.25rem; }
+
+/* ================================================================ studio ==
+   The default look since v0.69: a minimal, type-led layout (labels over
+   numbers, hairlines instead of boxes) with Apple Home style tiles. Every
+   rule is scoped to the skin, so the older skins are untouched.
+   ========================================================================= */
+
+html[data-skin="studio"] {
+  --paper:    #F2F1EE;
+  --rail-bg:  #F2F1EE;
+  --card:     #FFFFFF;
+  --card-2:   #F2F2F0;
+  --ink:      #16161A;
+  --ink-2:    #5A5A60;
+  --ink-3:    #8E8E93;
+  --hair:     #E5E4E0;
+  --hair-2:   #EEEDEA;
+
+  --card-edge: transparent;
+  --lift:      none;
+  --lift-2:    0 24px 60px -24px rgba(0,0,0,0.28);
+  --glow: none;
+
+  --fill:      #1C1C1E;
+  --on-fill:   #FFFFFF;
+  --on-accent: #FFFFFF;
+  --label:     #8E8E93;
+
+  --hero:     #C8642A;
+  --hero-2:   #8E8E93;
+  --star:     #E39A1E;
+  --ok:       #1E9E5A;
+  --warn:     #D2452B;
+
+  --dinner-a: #FFFFFF;
+  --dinner-b: #FFFFFF;
+  --dinner-edge: #E5E4E0;
+  --chore-star-bg: #F2F2F0;
+  --arm:      #EDEDEA;
+  --scrim:    rgba(10, 10, 12, 0.38);
+  --cam-bg:   #101012;
+  --np-vinyl: #1A1A1D;
+
+  --sky-clear:   #FFFFFF;
+  --sky-partly:  #FFFFFF;
+  --sky-cloud:   #FFFFFF;
+  --sky-rain:    #FFFFFF;
+  --sky-storm:   #FFFFFF;
+  --sky-fog:     #FFFFFF;
+  --sky-snow:    #FFFFFF;
+  --sky-edge:    transparent;
+  --sun:         #E39A1E;
+  --arc:         rgba(11, 11, 13, 0.22);
+  --wet:         #3F4E5C;
+
+  --mono: var(--sans);
+  --radius: 16px;
+  --radius-s: 10px;
+  color-scheme: light dark;      /* `dark` stays — see :root */
+}
+
+
+html[data-skin="studio"][data-theme="night"] {
+  --paper:    #000000;
+  --rail-bg:  #000000;
+  --card:     #161618;
+  --card-2:   #232326;
+  --ink:      #F5F5F7;
+  --ink-2:    #AEAEB2;
+  --ink-3:    #7C7C80;
+  --hair:     #2C2C2F;
+  --hair-2:   #1F1F22;
+
+  --card-edge: transparent;
+  --lift:      none;
+  --lift-2:    0 30px 70px -20px rgba(0,0,0,0.9);
+  --glow: none;
+
+  --fill:      #F5F5F7;
+  --on-fill:   #000000;
+  --on-accent: #0B0B0D;
+  --label:     #7C7C80;
+
+  --hero:     #FF9F45;
+  --hero-2:   #7C7C80;
+  --star:     #FFC24A;
+  --ok:       #4CC38A;
+  --warn:     #FF7A5C;
+
+  --dinner-a: #161618;
+  --dinner-b: #161618;
+  --dinner-edge: #2C2C2F;
+  --chore-star-bg: #232326;
+  --arm:      #2A2A2D;
+  --scrim:    rgba(0, 0, 0, 0.62);
+  --cam-bg:   #0D0D10;
+  --np-vinyl: #08080A;
+
+  --sky-clear:   #161618;
+  --sky-partly:  #161618;
+  --sky-cloud:   #161618;
+  --sky-rain:    #161618;
+  --sky-storm:   #161618;
+  --sky-fog:     #161618;
+  --sky-snow:    #161618;
+  --sky-edge:    transparent;
+  --sun:         #FFC24A;
+  --arc:         rgba(244, 244, 241, 0.20);
+  --wet:         #7E9CB8;
+
+  color-scheme: dark;
+}
+
+/* ------------------------------------------------------------ christmas -- */
+/* Cream and Christmas red by day, deep pine at night, gold stars, and two
+   small festive touches: a string of fairy lights along the top edge and a
+   light snowfall speckle on the rail. Nothing large moves — the lights only
+   breathe, and not at all under prefers-reduced-motion. */
+
+html[data-skin="studio"] body { font-variant-numeric: tabular-nums; }
+html[data-skin="studio"] .mono { font-feature-settings: 'tnum' 1; }
+
+/* ---- rail: weekday, a big light clock, the date; no busy bar ---- */
+html[data-skin="studio"] .rail { border-right: 0; }
+html[data-skin="studio"] .fam-strip { display: none; }
+html[data-skin="studio"] .rail { --busy-gutter: 1.25rem; }
+html[data-skin="studio"] .rail-weekday {
+  font-size: 0.875rem; font-weight: 600; letter-spacing: 0.16em; color: var(--ink-3);
+}
+html[data-skin="studio"] .rail-day,
+html[data-skin="studio"] .rail-month { display: none; }
+html[data-skin="studio"] .rail-full-row { margin-top: 0.25rem; gap: 0.375rem; }
+html[data-skin="studio"] .rail-clock {
+  font-size: 4.25rem; font-weight: 300; letter-spacing: -0.04em; line-height: 1; color: var(--ink);
+}
+html[data-skin="studio"] .rail-full {
+  font-family: var(--sans); font-size: 1rem; color: var(--ink-2); letter-spacing: 0;
+}
+html[data-skin="studio"] .ra-trip,
+html[data-skin="studio"] .ra-warn {
+  background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0;
+  box-shadow: none; padding-left: 0; padding-right: 0;
+}
+html[data-skin="studio"] .ra-warn.is-major { background: none; }
+html[data-skin="studio"] .ra-warn .ra-big,
+html[data-skin="studio"] .ra-warn.is-major .ra-big { color: var(--warn); }
+
+/* tabs: plain words, the current one in ink with a short accent bar */
+html[data-skin="studio"] .tab { padding-left: 0; font-size: 1rem; }
+html[data-skin="studio"] .tab.is-on {
+  background: none; border-color: transparent; color: var(--ink); position: relative;
+}
+html[data-skin="studio"] .tab.is-on::before {
+  content: ""; position: absolute; left: -0.75rem; top: 30%; bottom: 30%;
+  width: 3px; border-radius: 2px; background: var(--hero);
+}
+html[data-skin="studio"] .rail-foot { gap: 0; }
+html[data-skin="studio"] .tab.tab-add { border-color: transparent !important; background: none; }
+html[data-skin="studio"] .rail-btn {
+  background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0;
+  padding: 0; font-size: 0.9375rem;
+}
+
+/* ---- cards: flat white on a soft ground, bigger corners ---- */
+html[data-skin="studio"] .card { border: 0; box-shadow: none; padding: 1.125rem 1.375rem; }
+html[data-skin="studio"] .lbl { font-weight: 600; letter-spacing: 0.14em; color: var(--label); }
+html[data-skin="studio"] .chip {
+  background: none; border: 0; padding: 0.3125rem 0; color: var(--ink-3); font-size: 0.875rem;
+}
+html[data-skin="studio"] .chip b { color: var(--ink); font-weight: 600; }
+html[data-skin="studio"] .chips { gap: 1.25rem; }
+html[data-skin="studio"] .ev-bar { min-height: 0; width: 8px; height: 8px; border-radius: 50%; align-self: center; }
+html[data-skin="studio"] .ev { grid-template-columns: 8px 6.5rem minmax(0, 1fr) auto; align-items: center; }
+html[data-skin="studio"] .ev + .ev { border-top-color: var(--hair); }
+html[data-skin="studio"] .ev-time { font-weight: 500; }
+html[data-skin="studio"] .who-chip { background: none; border: 0; padding-right: 0; color: var(--ink-3); }
+html[data-skin="studio"] .tmw-item { background: none; border: 0; padding-left: 0; padding-right: 0; }
+html[data-skin="studio"] .wx-temp { font-weight: 300; }
+html[data-skin="studio"] .wx-day.is-today,
+html[data-skin="studio"] .wx-hr.is-now { background: var(--card-2); }
+html[data-skin="studio"] .uv { background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; padding-left: 0; padding-right: 0; }
+html[data-skin="studio"] .card.dinner-card { background: var(--card); border: 0; }
+
+/* ---- home tiles, Apple Home style: soft grey keys on the white card ---- */
+html[data-skin="studio"] .a-ha .tile {
+  background: var(--card-2); border: 0; box-shadow: none; border-radius: 14px;
+}
+html[data-skin="studio"] .ha-row { gap: 0.5rem; }
+html[data-skin="studio"] .tile .t-label {
+  font-size: 0.75rem; font-weight: 600; letter-spacing: 0.12em; color: var(--ink-3);
+}
+html[data-skin="studio"] .tile .t-value { font-weight: 500; }
+html[data-skin="studio"] .t-btn {
+  background: var(--card); border: 0; border-radius: 10px; color: var(--ink); font-weight: 500;
+}
+html[data-skin="studio"][data-theme="night"] .t-btn { background: #333337; }
+html[data-skin="studio"] .btn { border-radius: 10px; }
+
+/* the energy tile: battery and run time on the left, the flow beside it */
+html[data-skin="studio"] .tile.is-solar { grid-column: span 2; }
+.sol-split { display: flex; align-items: stretch; gap: 0.5rem; flex: 1 1 auto; min-height: 0; }
+.sol-txt { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.sol-split .sol-pv { font-weight: 500; }
+.sol-split .sol-note { margin-top: 0.25rem; font-size: 0.875rem; }
+.smf { flex: none; height: 100%; width: auto; aspect-ratio: 124 / 100; min-height: 0; max-width: 62%; align-self: center; color: var(--ink-3); }
+.smf-path { stroke: var(--hair); stroke-width: 1.4; }
+.smf-live {
+  stroke-width: 2.6; stroke-dasharray: 2 7; stroke: var(--ink-2);
+  animation: pf-dash-mini 0.9s linear infinite;
+}
+.smf-live.f-sun { stroke: var(--star); }
+.smf-live.f-bat { stroke: var(--ok); }
+.smf-live.f-grid { stroke: var(--ink-2); }
+@keyframes pf-dash-mini { to { stroke-dashoffset: -9; } }
+@media (prefers-reduced-motion: reduce) { .smf-live { animation: none; } }
+.smf-node circle { fill: var(--card); stroke: var(--hair); stroke-width: 1.2; }
+.smf-node.is-sun.is-on { color: var(--star); }
+.smf-node.is-bat { color: var(--ok); }
+.smf-node.is-home { color: var(--ink-2); }
+.smf-fill { fill: currentColor; stroke: none; }
+.smf-hub { fill: var(--ink-3); stroke: none; }
+
+/* ---- the energy overlay: flat figures beside the flow ---- */
+html[data-skin="studio"] .pf { background: var(--card); border: 0; box-shadow: var(--lift-2); border-radius: 20px; }
+html[data-skin="studio"] .pf-diagram { background: none; border: 0; padding: 0; }
+html[data-skin="studio"] .pf-ring { fill: var(--card); }
+html[data-skin="studio"] .pf-lab rect { fill: var(--card); }
+html[data-skin="studio"] .pf-cell { fill: var(--card); }
+html[data-skin="studio"] .pf-title { font-weight: 600; }
+html[data-skin="studio"] .pf-figs { gap: 0; }
+html[data-skin="studio"] .pf-fig {
+  border: 0; border-radius: 0; background: none; padding: 0.75rem 0 0.75rem 1.25rem;
+  justify-content: flex-start;
+}
+html[data-skin="studio"] .pf-fig:nth-child(odd) { padding-left: 0; padding-right: 1.25rem; border-right: 1px solid var(--hair); }
+html[data-skin="studio"] .pf-fig:nth-child(n+3) { border-top: 1px solid var(--hair); }
+html[data-skin="studio"] .pf-fig .k { font-weight: 600; letter-spacing: 0.14em; }
+html[data-skin="studio"] .pf-fig .v { font-size: 2.75rem; font-weight: 500; }
+html[data-skin="studio"] #pfF_pv.is-on .v,
+html[data-skin="studio"] #pfF_bat.is-on .v { color: var(--ink); }
+html[data-skin="studio"] .ev-plan { border-top-color: var(--hair); }
+html[data-skin="studio"] .evx-chip { background: none; border-color: var(--hair); }
+html[data-skin="studio"] .evx-tile { background: var(--card-2); border: 0; box-shadow: none; }
+html[data-skin="studio"] .evx-tile.is-best { box-shadow: inset 0 0 0 2px var(--ok); }
+
+@media (max-width: 700px) {
+  html[data-skin="studio"] .rail-weekday { display: none; }
+  html[data-skin="studio"] .tab.is-on::before { display: none; }
+  html[data-skin="studio"] .tile.is-solar { grid-column: auto; }
+}
