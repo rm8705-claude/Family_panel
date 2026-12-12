@@ -2543,10 +2543,13 @@
     var slots = (body.match(/class="tile[ "]/g) || []).length +
       (body.match(/class="tile[^"]* is-(fan|tv|sonos|media|cams|aircon)[ "]/g) || []).length +
       (state.skin === 'studio' ? (body.match(/class="tile[^"]* is-solar[ "]/g) || []).length : 0);
-    return '<section class="card a-ha' + (arr ? ' is-arranging' : '') + '">' +
+    /* three rows once there are enough tiles to need them: wider keys
+       beat a row of slivers whose buttons cut off */
+    var rows = slots > 8 ? 3 : 2, cols = Math.max(1, Math.ceil(slots / rows));
+    return '<section class="card a-ha' + (arr ? ' is-arranging' : '') + (rows === 3 ? ' is-tall' : '') + '">' +
       (arr ? arrangeBarHtml(arr) : '') +
-      '<div class="ha-row' + (Math.ceil(slots / 2) >= 7 ? ' is-dense' : '') +
-      '" style="--ha-cols:' + Math.max(1, Math.ceil(slots / 2)) + '">' + body +
+      '<div class="ha-row' + (cols >= 7 ? ' is-dense' : '') +
+      '" style="--ha-cols:' + cols + '">' + body +
       (off ? '<span class="ha-offline">HA offline — showing last known</span>' : '') +
       '</div></section>';
 

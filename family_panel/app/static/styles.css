@@ -1859,6 +1859,22 @@ ul, ol { list-style: none; }
 .a-tomorrow { grid-area: tomorrow; justify-content: center; padding-top: 0.875rem; padding-bottom: 0.875rem; }
 .a-dinner   { grid-area: dinner; }
 .a-ha       { grid-area: ha; padding: 0.875rem 1rem; height: var(--ha-h); position: relative; }
+/* three rows of tiles: the schedule gives up its usual empty tail */
+.a-ha.is-tall { height: var(--ha-h-tall, 52vh); }
+.a-ha.is-tall .ha-row { grid-auto-flow: row dense; }
+/* With the taller tile card, bin day and dinner keep their own height and
+   the tile card's extra height lands beside chores, not as blank space at
+   the foot of the right column. */
+.today:has(.a-ha.is-tall) {
+  grid-template-rows: auto minmax(0, 1fr) auto auto min-content min-content;
+  grid-template-areas:
+    "sched weather"
+    "sched chores"
+    "tomorrow chores"
+    "ha chores"
+    "ha binday"
+    "ha dinner";
+}
 
 /* countdown chips */
 
@@ -5977,7 +5993,7 @@ html[data-theme="night"] select.inp {
     gap: 0.625rem;
     overflow: visible;
   }
-  .a-ha { height: auto; }
+  .a-ha, .a-ha.is-tall { height: auto; }
   .ha-row { grid-auto-rows: auto; }
   .ha-row > .tile { min-width: 0; min-height: 5rem; }
   /* the two tiles that carry a whole control panel get the full width */
