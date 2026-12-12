@@ -4878,142 +4878,71 @@
       (b.low_at ? 'reserve by ' + fmtTime(b.low_at) : '~' + b.soc + '% · tonight ' + olTonight(b.tonight));
   }
 
-  function olAdvice(e, o) {
-    var c = o.car;
-    if (e.detected && c) {
-      if (c.ok) return 'Car at ' + c.amps + ' A is fine until sunset — ~' + c.soc + '% by ' + fmtTime(c.evening) + ', tonight still covered';
-      if (c.stop_by) return 'Unplug the car by ' + fmtTime(c.stop_by) + ' to keep tonight covered';
-      return 'Unplug the car — the battery is needed for tonight';
-    }
-    if (o.charge_now) {
-      return 'Battery full by ' + fmtTime(o.full_at) + ' — plug the car in now at ' + o.charge_now.amps +
-        ' A, still ~' + o.charge_now.soc + '% by sunset';
-    }
-    if (o.low_at) return 'The battery reaches its reserve at ' + fmtTime(o.low_at) + ' — ease off the big loads';
-    if (e.car_schedule) return carWindowTxt(e, o) || ('The car charges ' + schedTxt(e.car_schedule));
-    return 'Tonight: ' + olTonight(o.tonight) + (o.tonight.amps == null ? ' — charge free in the window instead' : '');
-  }
-
-  function evShortAdvice(e) {
-    var fw = String(e.free_window || '11:00-14:00').split('-');
-    if (e.free_now) return 'Free power until ' + fmtTime(e.free_until) + ' — charge at ' + e.suggest + ' A';
-    if (e.solar_now) return 'Running on solar now';
-    var o = (e.options || []).filter(function (x) { return x.amps === e.suggest; })[0];
-    if (!o) return 'No spare tonight — charge free ' + fmtTime(fw[0]) + '–' + fmtTime(fw[1]);
-    if (o.all_night) return o.amps + ' A — fine until ' + fmtTime(e.until);
-    return o.amps + ' A — stop by ' + fmtTime(o.stop_by);
-  }
-
-  /* The forecast, in the black screen's own words, plus tomorrow's sun —
-     so the solar menu and the black screen never tell two stories. */
-  function evForecastHtml(e) {
-    var p = powerSummary(), rows = [];
-    if (p && p.line) rows.push(['', p.line]);
-    if (p && p.line2) rows.push(['warn', p.line2]);
-    var t = e.tomorrow;
-    if (t && t.ratio != null) {
-      var day = t.day === 'today' ? 'Today' : 'Tomorrow';
-      var fw = String(e.free_window || '11:00-14:00').split('-');
-      rows.push([t.dull ? 'warn' : '', day + '’s sun: ~' + Math.round(t.ratio * 100) + '% of usual' +
-        (e.until && e.until_reason === 'solar' ? ' · covers the house from ' + fmtTime(e.until) :
-          (e.until_reason === 'free power' ? ' · battery to ' + fmtTime(e.until) + ', then free power' : '')) +
-        (t.dull ? ' — charge free ' + fmtTime(fw[0]) + '–' + fmtTime(fw[1]) + ' instead' : '')]);
-    }
-    if (!rows.length) return '';
-    return '<div class="evx-fc">' + rows.map(function (r) {
-      return '<p class="evx-fc-line' + (r[0] ? ' is-' + r[0] : '') + '">' + esc(r[1]) + '</p>';
-    }).join('') + '</div>';
-  }
-
-  function evChipsHtml(e) {
-    var c = [];
-    if (e.detected) c.push(['now', 'Car charging ~' + e.amps_now + ' A']);
-    /* in the day the outlook says what to do with the car; tonight's
-       switch advice from the battery as it stands now would contradict it */
-    if (e.switch && !e.free_now && !evOutlook(e)) c.push(['warn', 'Switch to ' + e.suggest + ' A: unplug, press, plug in']);
-    if (e.free_now && e.switch) c.push(['ok', 'Free power: set ' + e.suggest + ' A']);
-    var o = evOutlook(e);
-    if (o) {
-      if (o.nowcast < 0.8) c.push(['', 'Cloudier than forecast right now']);
-      if (o.roof === 'rough') c.push(['', 'Afternoon sun still being learned']);
-    } else if (e.solar_charging || e.afternoon_sun) c.push(['', 'Sun still up — firmer after sunset']);
-    if (e.surplus) c.push(['ok', 'Solar spare ' + e.surplus.spare_kw.toFixed(1) + ' kW — plug in at ' + e.surplus.amps + ' A']);
-    if (e.caution_short && !(e.tomorrow && e.tomorrow.ratio != null)) c.push(['warn', e.caution_short]);
-    if (e.until_dir === 'later') c.push(['', 'Cloudy morning — solar later than usual']);
-    if (e.plan_kw != null && !evOutlook(e)) {
-      c.push(['', 'Planning ~' + e.plan_kw.toFixed(1) + ' kW' + (e.live_kw != null ? ' · now ' + e.live_kw.toFixed(1) + ' kW' : '')]);
-    }
-    if (e.night_temp != null) {
-      c.push(['', Math.round(e.night_temp) + ' °C night' + (e.similar_nights ? ' · ' + e.similar_nights + ' like it' : ' · cautious')]);
-    }
-    if (e.days_learned < 14) c.push(['', 'Learning · ' + e.days_learned + ' days']);
-    return c.length ? '<div class="evx-chips">' + c.map(function (x) {
-      return '<span class="evx-chip' + (x[0] ? ' is-' + x[0] : '') + '">' + esc(x[1]) + '</span>';
-    }).join('') + '</div>' : '';
-  }
-
-  /* How last night went against its 8 pm plan — the battery left at the
-     hand-over, planned and real — and what the misses have in common. */
-  function evReviewHtml(e) {
-    var n = e.last_night, pats = e.patterns || [];
-    var line = '';
-    if (n && n.enough_data && n.left_planned_kwh != null && n.left_kwh != null) {
-      line = 'Last night: expected ' + n.left_planned_kwh.toFixed(1) + ' kWh left, had ' + n.left_kwh.toFixed(1);
-    }
-    if (!line && !pats.length) return '';
-    return '<div class="evx-review">' + (line ? '<span class="evx-review-l">' + esc(line) + '</span>' : '') +
-      pats.map(function (p) { return '<span class="evx-chip">' + esc(p) + '</span>'; }).join('') + '</div>';
-  }
-
   function carBtnHtml(e) {
     return '<button class="btn sm evx-carbtn' + ((e.car && e.car.plugged) || e.detected ? ' is-on' : '') +
       '" data-act="car-open">' + esc(carLabel(e)) + '</button>';
   }
 
+  /* The forecast under the power flow: four labelled lines, nothing more.
+     The detail (amps, km, the slider) lives behind the car button. */
+  function evCarRow(e, o) {
+    var sug = (e.options || []).filter(function (x) { return x.amps === e.suggest; })[0];
+    if (o) {
+      var c = o.car;
+      if (e.detected && c) {
+        if (c.ok) return ['ok', 'Charging ' + c.amps + ' A · fine until sunset'];
+        if (c.stop_by) return ['warn', 'Unplug by ' + fmtTime(c.stop_by)];
+        return ['warn', 'Unplug now — tonight needs the battery'];
+      }
+      if (o.charge_now) return ['ok', 'Plug in now at ' + o.charge_now.amps + ' A'];
+      if (e.car_schedule) {
+        var w = (carWindowTxt(e, o) || 'Charges ' + schedTxt(e.car_schedule)).replace(/^Car: /, '');
+        return [/don’t|unplug/i.test(w) ? 'warn' : '', w.charAt(0).toUpperCase() + w.slice(1)];
+      }
+      var t = o.tonight || {};
+      return t.amps == null ? ['', 'Not tonight'] : ['', t.amps + ' A tonight' + (t.all_night ? ', all night' : ' for ~' + hrsTxt(t.hours))];
+    }
+    if (e.free_now) return ['ok', 'Free power until ' + fmtTime(e.free_until) + ' · ' + e.suggest + ' A'];
+    if (e.detected) {
+      if (sug && sug.all_night) return ['ok', 'Charging ~' + e.amps_now + ' A · fine all night'];
+      if (sug && sug.hours) return ['warn', 'Charging ~' + e.amps_now + ' A · stop by ' + fmtTime(sug.stop_by)];
+      return ['warn', 'Unplug — no spare tonight'];
+    }
+    if (!sug || !sug.hours) {
+      return ['', 'Not tonight' + (e.car_schedule ? ' · next ' + schedTxt(e.car_schedule) : '')];
+    }
+    return ['ok', 'OK tonight: ' + sug.amps + ' A ' + (sug.all_night ? 'all night' : 'until ' + fmtTime(sug.stop_by)) +
+      (sug.pct != null ? ' (+' + sug.pct + '%)' : '')];
+  }
+
   function evPlanHtml() {
     var e = evNow();
     if (!e) return '';
-    var soc = e.soc != null ? Math.round(e.soc) : null;
-    var spare = e.spare_kwh != null ? Math.max(0, e.spare_kwh) : null;
-    var head;
-    head = '<div class="evx-head">' +
-      '<div class="evx-bat"><span class="evx-big mono">' + (soc != null ? soc + '%' : '–') + '</span>' +
-      '<span class="evx-bar"><i style="width:' + (soc || 0) + '%"></i></span><span class="evx-k">Battery</span></div>' +
-      (spare != null ? '<div class="evx-stat"><span class="evx-big mono">' + spare.toFixed(1) + '</span>' +
-        '<span class="evx-k">kWh spare tonight</span></div>' : '') +
-      (e.until ? '<div class="evx-stat"><span class="evx-big mono">' + esc(fmtTime(e.until)) + '</span>' +
-        '<span class="evx-k">' + esc(e.until_reason === 'free power' ? 'free power from' : 'sun takes over') + '</span></div>' : '') +
-      '</div>';
-    var o = evOutlook(e);
-    if (o) {
-      /* daytime: tonight's figures from where the battery will be by sunset,
-         not from right now */
-      head = '<div class="evx-head">' +
-        '<div class="evx-bat"><span class="evx-big mono">' + (soc != null ? soc + '%' : '–') + '</span>' +
-        '<span class="evx-bar"><i style="width:' + (soc || 0) + '%"></i></span><span class="evx-k">Battery now</span></div>' +
-        '<div class="evx-stat"><span class="evx-big mono">~' + o.soc + '%</span>' +
-        '<span class="evx-k">by ' + esc(fmtTime(o.evening)) + '</span></div>' +
-        '<div class="evx-stat"><span class="evx-big mono">' + Math.max(0, o.tonight.spare_kwh).toFixed(1) + '</span>' +
-        '<span class="evx-k">kWh spare tonight</span></div></div>';
-      return '<div class="ev-plan"><div class="evx-top"><div class="pf-title">Battery and EV forecast</div>' + carBtnHtml(e) + '</div>' + head +
-        '<p class="evx-adv">' + esc(olAdvice(e, o)) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + evReviewHtml(e) + '</div>';
+    var o = evOutlook(e), rows = [];
+    var sl = saverLines();
+    var night = sl && sl.night ? sl.night.replace(/^Battery /, '') : '';
+    if (night) {
+      night = night.charAt(0).toUpperCase() + night.slice(1);
+      rows.push(['Tonight', /runs (out|low)/i.test(night) ? 'warn' : 'ok', night, '']);
     }
-    var tiles = (e.free_now || e.solar_now || !(e.options || []).length) ? '' :
-      '<div class="evx-tiles">' + e.options.map(function (o) {
-        var cls = (o.amps === e.suggest ? ' is-best' : '') + (o.all_night ? ' is-ok' : '') +
-          (e.detected && e.amps_now === o.amps ? ' is-now' : '');
-        return '<div class="evx-tile' + cls + '"><span class="evx-a mono">' + o.amps + ' A</span>' +
-          '<span class="evx-t">' + (o.all_night ? 'All night ✓' : (o.hours ? 'Stop ' + esc(fmtTime(o.stop_by)) : 'Not tonight')) + '</span>' +
-          '<span class="evx-km">' + (o.km ? '~' + o.km + ' km' + (o.pct != null ? ' · +' + o.pct + '%' : '') : '') + '</span></div>';
-      }).join('') + '</div>';
-    var adv = evShortAdvice(e);
-    if (e.car_schedule && !e.detected && !e.free_now && !e.solar_now) {
-      var sug = (e.options || []).filter(function (x) { return x.amps === e.suggest; })[0];
-      adv = overnightOffer(e, sug).replace(/^Car: /, '') + (sug && sug.hours ? ' — set the car to charge now instead of ' + schedTxt(e.car_schedule) + ', and press plugged in.' : '');
-      adv = adv.charAt(0).toUpperCase() + adv.slice(1);
+    var car = evCarRow(e, o);
+    rows.push(['Car', car[0], car[1], carBtnHtml(e)]);
+    var t = e.tomorrow;
+    if (t && t.ratio != null) {
+      rows.push([t.day === 'today' ? 'Today' : 'Tomorrow', t.dull ? 'warn' : '',
+        'Sun ~' + Math.round(t.ratio * 100) + '% of usual' +
+        (e.until && e.until_reason === 'solar' ? ' · takes over ' + fmtTime(e.until) : ''), '']);
     }
-    return '<div class="ev-plan"><div class="evx-top"><div class="pf-title">Battery and EV forecast</div>' + carBtnHtml(e) + '</div>' + head + tiles +
-      '<p class="evx-adv">' + esc(adv) + '</p>' + evForecastHtml(e) + evChipsHtml(e) + evReviewHtml(e) + '</div>';
+    var n = e.last_night, pats = e.patterns || [];
+    if (n && n.enough_data && n.left_planned_kwh != null && n.left_kwh != null) {
+      rows.push(['Last night', '', n.left_planned_kwh.toFixed(1) + ' kWh expected, ' + n.left_kwh.toFixed(1) + ' left',
+        esc(pats.join(' · '))]);
+    }
+    return '<div class="ev-plan evr">' + rows.map(function (r) {
+      return '<div class="evr-row"><span class="evr-k">' + esc(r[0]) + '</span>' +
+        '<span class="evr-v' + (r[1] ? ' is-' + r[1] : '') + '">' + esc(r[2]) + '</span>' +
+        '<span class="evr-r">' + r[3] + '</span></div>';
+    }).join('') + '</div>';
   }
 
   /* ---- battery and power, on the screensaver and the sleep screen ---- */
