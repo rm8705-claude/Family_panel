@@ -1185,7 +1185,8 @@
     { id: 'month', label: 'Month' },
     { id: 'chores', label: 'Chores' },
     { id: 'lists', label: 'Lists' },
-    { id: 'meals', label: 'Meals' }
+    { id: 'meals', label: 'Meals' },
+    { id: 'games', label: 'Games' }
   ];
 
   var tabsHtml = null;         // what renderRail last wrote into #tabs
@@ -5949,39 +5950,50 @@
   function renderNow() {
     var v = byId('view');
     if (!v) return;
-    var keep = {};
-    Array.prototype.forEach.call(v.querySelectorAll('[data-keep]'), function (el) {
-      keep[el.dataset.keep] = {
-        v: el.value,
-        f: document.activeElement === el,
-        s: el.selectionStart,
-        e: el.selectionEnd
-      };
-    });
-    var sels = '.scroll,.wk-body,.wg-body';
-    var scrolls = Array.prototype.map.call(v.querySelectorAll(sels), function (e) { return e.scrollTop; });
+    /* Games keep their own DOM (a game in progress must survive the panel's
+       re-renders): they live in #gamesHost, mounted once by games/core.js. */
+    var gh = byId('gamesHost');
+    if (gh) {
+      var games = state.view === 'games' && window.PanelGames;
+      gh.hidden = !games;
+      v.hidden = !!games;
+      if (games) window.PanelGames.show(gh, { people: people() });
+    }
+    if (!v.hidden) {
+      var keep = {};
+      Array.prototype.forEach.call(v.querySelectorAll('[data-keep]'), function (el) {
+        keep[el.dataset.keep] = {
+          v: el.value,
+          f: document.activeElement === el,
+          s: el.selectionStart,
+          e: el.selectionEnd
+        };
+      });
+      var sels = '.scroll,.wk-body,.wg-body';
+      var scrolls = Array.prototype.map.call(v.querySelectorAll(sels), function (e) { return e.scrollTop; });
 
-    v.innerHTML = viewHtml();
+      v.innerHTML = viewHtml();
 
-    Array.prototype.forEach.call(v.querySelectorAll('[data-keep]'), function (el) {
-      var k = keep[el.dataset.keep];
-      if (!k) return;
-      el.value = k.v;
-      if (!k.f) return;
-      el.focus();
-      /* .focus() alone drops the caret at the end, which on a tablet reads as
-         the panel eating your place in the word — put it back. */
-      if (k.s != null && el.setSelectionRange) {
-        try { el.setSelectionRange(k.s, k.e == null ? k.s : k.e); } catch (e) { }
-      }
-    });
-    Array.prototype.forEach.call(v.querySelectorAll(sels), function (e, i) {
-      if (scrolls[i] != null) e.scrollTop = scrolls[i];
-    });
-    centreWeekOnNow();
-    /* the chores list only wears its fade-out when there is more below it */
-    var cs = v.querySelector('.a-chores .scroll');
-    if (cs) cs.classList.toggle('can-scroll', cs.scrollHeight - cs.clientHeight > 2);
+      Array.prototype.forEach.call(v.querySelectorAll('[data-keep]'), function (el) {
+        var k = keep[el.dataset.keep];
+        if (!k) return;
+        el.value = k.v;
+        if (!k.f) return;
+        el.focus();
+        /* .focus() alone drops the caret at the end, which on a tablet reads as
+           the panel eating your place in the word — put it back. */
+        if (k.s != null && el.setSelectionRange) {
+          try { el.setSelectionRange(k.s, k.e == null ? k.s : k.e); } catch (e) { }
+        }
+      });
+      Array.prototype.forEach.call(v.querySelectorAll(sels), function (e, i) {
+        if (scrolls[i] != null) e.scrollTop = scrolls[i];
+      });
+      centreWeekOnNow();
+      /* the chores list only wears its fade-out when there is more below it */
+      var cs = v.querySelector('.a-chores .scroll');
+      if (cs) cs.classList.toggle('can-scroll', cs.scrollHeight - cs.clientHeight > 2);
+    }
     renderRail();
     updateNowPlaying();
     updateSonosSheet();
@@ -6413,6 +6425,7 @@
       moreRow('more-view', 'Day', 'One day at a time', ' data-view="day"') +
       moreRow('more-view', 'Month', 'The whole month', ' data-view="month"') +
       moreRow('add-event', 'Add an event', 'Straight onto the calendar') +
+      moreRow('more-view', 'Games', 'Play the family or the panel', ' data-view="games"') +
       moreRow('recipes', 'Recipes', 'The recipe book') +
       moreRow('imports', 'Magic import', n
         ? '<b class="more-badge">' + n + ' waiting</b>' : 'Nothing waiting') +
