@@ -9452,12 +9452,129 @@
     return !!(dueTrip() || (rd && !rd.hidden));
   }
 
+  /* ---- inside the workshop: the close-up a tap on the workshop opens ----
+     Top right of the saver, where there's room above the cards. An elf
+     wraps one present per kid in turn (the toy, the paper, the ribbon, the
+     bow, then the tag with their name), the Nice list on the wall has them
+     ticked off, and finished presents ride a conveyor out. Tap it again, or
+     wait a minute, and it closes. */
+  var SANTA_TOYS = [
+    ['rocking horse', function () {
+      return '<path d="M178 222 q32 12 64 0" stroke="#8B5A2B" stroke-width="5" fill="none"/>' +
+        '<path d="M190 222 v-18 M228 222 v-18" stroke="#C8202B" stroke-width="5"/>' +
+        '<rect x="184" y="186" width="50" height="20" rx="8" fill="#C8202B"/>' +
+        '<path d="M222 190 l12 -24 l12 5 l-8 22 z" fill="#C8202B"/><path d="M232 170 l-6 14" stroke="#F3D37A" stroke-width="4"/>' +
+        '<circle cx="240" cy="173" r="2" fill="#2A1A10"/>';
+    }],
+    ['teddy', function () {
+      return '<circle cx="210" cy="198" r="22" fill="#A0663A"/><circle cx="210" cy="172" r="15" fill="#A0663A"/>' +
+        '<circle cx="198" cy="160" r="6" fill="#A0663A"/><circle cx="222" cy="160" r="6" fill="#A0663A"/>' +
+        '<circle cx="210" cy="176" r="6" fill="#D9A877"/><circle cx="205" cy="169" r="1.8" fill="#2A1A10"/><circle cx="215" cy="169" r="1.8" fill="#2A1A10"/>' +
+        '<path d="M202 184 l8 4 l8 -4 l-8 -4 z" fill="#E5484D"/>';
+    }],
+    ['scooter', function () {
+      return '<circle cx="186" cy="214" r="8" fill="#2A1A10"/><circle cx="236" cy="214" r="8" fill="#2A1A10"/>' +
+        '<path d="M186 210 h50" stroke="#3B6FB6" stroke-width="6" stroke-linecap="round"/>' +
+        '<path d="M232 210 l-8 -48" stroke="#3B6FB6" stroke-width="5"/><path d="M214 162 h20" stroke="#2A1A10" stroke-width="5" stroke-linecap="round"/>';
+    }]
+  ];
+
+  function zoomHtml() {
+    var kids = santaKids().slice(0, 4);
+    if (!kids.length) kids = ['You'];
+    var n = Math.max(2, kids.length), cycle = 8 * n;     // 8 s per present
+    var stations = '', caps = '';
+    for (var i = 0; i < n; i++) {
+      var kid = kids[i % kids.length], toy = SANTA_TOYS[i % SANTA_TOYS.length];
+      var show = 'animation:z-turn' + n + ' ' + cycle + 's steps(1) infinite;animation-delay:' + (-(cycle - 8 * i) % cycle) + 's';
+      var tagW = Math.max(70, kid.length * 11 + 26);
+      stations += '<g class="z-set" style="' + show + '">' +
+        '<g class="z-toy">' + toy[1]() + '</g>' +
+        '<rect class="z-paper" x="172" y="152" width="78" height="72" rx="3" fill="url(#zPaper)"/>' +
+        '<g class="z-ribbon"><rect x="207" y="152" width="8" height="72" fill="#F3D37A"/><rect x="172" y="184" width="78" height="8" fill="#F3D37A"/></g>' +
+        '<g class="z-bow"><ellipse cx="200" cy="146" rx="12" ry="7" fill="#F3D37A" transform="rotate(-20 200 146)"/>' +
+        '<ellipse cx="222" cy="146" rx="12" ry="7" fill="#F3D37A" transform="rotate(20 222 146)"/><circle cx="211" cy="149" r="5" fill="#E0B341"/></g>' +
+        '<g class="z-tag"><path d="M244 170 q10 2 16 10" stroke="#8B5A2B" stroke-width="1.5" fill="none"/>' +
+        '<rect x="258" y="176" width="' + tagW + '" height="30" rx="4" fill="#FBF6E8" stroke="#C8202B" stroke-width="2"/>' +
+        '<text x="' + (258 + tagW / 2) + '" y="197" text-anchor="middle" font-family="Georgia, serif" font-size="18" font-weight="700" fill="#B3192A">' +
+        esc(kid) + '</text></g></g>';
+      caps += '<span style="' + show + '">Wrapping a ' + esc(toy[0]) + ' for ' + esc(kid) + '</span>';
+    }
+    var list = kids.map(function (k, i) {
+      var y = 64 + i * 22;
+      return '<text x="168" y="' + y + '" font-family="Georgia, serif" font-size="15" fill="#3A2418">' + esc(k) + '</text>' +
+        '<path class="z-tick" style="animation-delay:' + (i * 0.6) + 's" d="M246 ' + (y - 6) + ' l5 5 l10 -11" stroke="#2E7D4A" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    }).join('');
+    var belt = [0, 1, 2].map(function (i) {
+      var kid = kids[i % kids.length], c = ['#3B6FB6', '#2E7D4A', '#8E3B9C'][i];
+      return '<g class="z-belt" style="animation-delay:' + (-i * 3) + 's"><rect x="0" y="-34" width="38" height="34" rx="2" fill="' + c + '"/>' +
+        '<rect x="16" y="-34" width="6" height="34" fill="#F3D37A"/><rect x="0" y="-20" width="38" height="6" fill="#F3D37A"/>' +
+        '<rect x="4" y="-54" width="' + Math.max(34, kid.length * 8 + 10) + '" height="17" rx="3" fill="#FBF6E8"/>' +
+        '<text x="' + (4 + Math.max(34, kid.length * 8 + 10) / 2) + '" y="-41" text-anchor="middle" font-family="Georgia, serif" font-size="12" font-weight="700" fill="#B3192A">' +
+        esc(kid) + '</text></g>';
+    }).join('');
+    var elf = '<g transform="translate(112,236) scale(2.6)"><path d="M-12 -36 h24 l4 26 h-32 z" fill="#2E7D4A"/>' +
+      '<rect x="-12" y="-24" width="24" height="4" fill="#7A4A1E"/>' +
+      '<circle cx="0" cy="-46" r="10" fill="#E9BE97"/><circle cx="-3.5" cy="-47" r="1.3" fill="#2A1A10"/><circle cx="3.5" cy="-47" r="1.3" fill="#2A1A10"/>' +
+      '<path d="M-3 -41 q3 2.5 6 0" stroke="#8A4B2F" stroke-width="1.1" fill="none"/>' +
+      '<path d="M-12 -52 L2 -80 L18 -58 Z" fill="#C8202B"/><circle cx="18" cy="-58" r="3.6" fill="#F2F2F2"/>' +
+      '<rect x="-12" y="-55" width="24" height="5" rx="2.5" fill="#F2F2F2"/>' +
+      '<g class="z-arm"><path d="M10 -30 l16 -6" stroke="#2E7D4A" stroke-width="6" stroke-linecap="round"/><circle cx="27" cy="-36.5" r="3" fill="#E9BE97"/></g>' +
+      '<g class="z-arm z-arm2"><path d="M8 -24 l18 2" stroke="#2E7D4A" stroke-width="6" stroke-linecap="round"/><circle cx="27" cy="-22" r="3" fill="#E9BE97"/></g></g>';
+    return '<svg viewBox="0 0 480 300" aria-hidden="true">' +
+      '<defs><pattern id="zPaper" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#C8202B"/>' +
+      '<circle cx="4" cy="4" r="2" fill="#F3D37A"/><circle cx="12" cy="12" r="2" fill="#FFFFFF" opacity=".8"/></pattern>' +
+      '<radialGradient id="zLamp"><stop offset="0" stop-color="#FFC861" stop-opacity=".45"/><stop offset="1" stop-color="#FFC861" stop-opacity="0"/></radialGradient></defs>' +
+      '<rect width="480" height="300" fill="#6E3B24"/>' +
+      '<path d="M0 40 H480 M0 80 H480 M0 120 H480 M0 160 H480 M0 200 H480" stroke="#62341F" stroke-width="2"/>' +
+      '<circle cx="240" cy="40" r="190" fill="url(#zLamp)"/>' +
+      /* window with the night outside */
+      '<rect x="24" y="24" width="96" height="78" fill="#173A5E"/><path d="M72 24 v78 M24 63 h96" stroke="#4A2A1A" stroke-width="5"/>' +
+      '<rect x="24" y="24" width="96" height="78" fill="none" stroke="#4A2A1A" stroke-width="6"/>' +
+      '<circle cx="40" cy="40" r="2" fill="#FFF"/><circle cx="96" cy="52" r="1.6" fill="#FFF"/><circle cx="58" cy="84" r="1.4" fill="#FFF"/>' +
+      /* the Nice list, pinned up, kids ticked */
+      '<g transform="translate(34,0) rotate(-2 210 70)"><rect x="156" y="16" width="118" height="' + (60 + kids.length * 22) + '" fill="#FBF6E8"/>' +
+      '<circle cx="215" cy="20" r="4" fill="#C8202B"/>' +
+      '<text x="215" y="42" text-anchor="middle" font-family="Georgia, serif" font-size="17" font-style="italic" font-weight="700" fill="#B3192A">Nice list</text>' +
+      list + '</g>' +
+      /* shelf of finished toys */
+      '<path d="M310 92 H470" stroke="#4A2A1A" stroke-width="7"/>' +
+      '<circle cx="330" cy="76" r="13" fill="#3B6FB6"/><path d="M317 76 h26" stroke="#F3D37A" stroke-width="3"/>' +
+      '<rect x="356" y="62" width="26" height="26" fill="#E0B341"/><rect x="384" y="70" width="18" height="18" fill="#2E7D4A"/>' +
+      '<circle cx="436" cy="74" r="13" fill="#A0663A"/><circle cx="436" cy="56" r="9" fill="#A0663A"/>' +
+      '<circle cx="429" cy="48" r="4" fill="#A0663A"/><circle cx="443" cy="48" r="4" fill="#A0663A"/>' +
+      /* the elf at the bench, then the present on it */
+      elf +
+      '<rect x="0" y="224" width="480" height="16" fill="#8B5A2B"/><rect x="0" y="240" width="480" height="60" fill="#4A2A1A"/>' +
+      stations +
+      /* conveyor out to the sleigh */
+      '<rect x="330" y="224" width="150" height="10" fill="#2A1A10"/>' +
+      '<path d="M340 229 h0 M362 229 h0 M384 229 h0 M406 229 h0 M428 229 h0 M450 229 h0 M472 229 h0" stroke="#8A9097" stroke-width="7" stroke-linecap="round"/>' +
+      '<g transform="translate(0,224)">' + belt + '</g>' +
+      '</svg><style>@keyframes z-turn' + n + ' { 0% { visibility: visible; } ' + (100 / n).toFixed(3) +
+      '% { visibility: hidden; } }</style><div class="z-cap">' + caps + '<em>Tap to close</em></div>';
+  }
+
+  var ZOOM = { timer: null };
+  function zoomOpen(on) {
+    var z = byId('svZoom');
+    if (!z) return;
+    clearTimeout(ZOOM.timer);
+    if (on) {
+      z.innerHTML = zoomHtml();
+      z.hidden = false;
+      ZOOM.timer = setTimeout(function () { zoomOpen(false); }, 60000);
+    } else { z.hidden = true; z.innerHTML = ''; }
+  }
+
   function paintSanta() {
     var host = byId('svSanta'), fly = byId('svSleigh');
     if (!host) return;
     var p = state.skin === 'christmas' && SV && SV.on ? santaPhase(santaNow()) : null;
     var off = !p || santaYields();
     host.hidden = off;
+    host.classList.toggle('can-zoom', !!p && p.act === 'workshop');
+    if (off || p.act !== 'workshop') { var zz = byId('svZoom'); if (zz && !zz.hidden) zoomOpen(false); }
     if (fly && off) fly.classList.remove('is-flying');
     if (off) { SANTA.key = ''; return; }
     if (p.act === 'workshop') SANTA.line = Math.floor(santaNow() / 600000);   // new news every 10 min
@@ -9570,6 +9687,9 @@
       openCarSheet();
       return;
     }
+    /* the workshop opens its close-up; the close-up closes on a tap */
+    if (t && t.closest('#svZoom')) { e.preventDefault(); e.stopPropagation(); zoomOpen(false); return; }
+    if (t && t.closest('.sv-santa.can-zoom .pole')) { e.preventDefault(); e.stopPropagation(); zoomOpen(true); return; }
     var onChip = t && t.closest('#svRainChip');
     var onCorner = t && t.closest('#svRadar') && !radarUp;
     if (radarUp || onChip || onCorner) {

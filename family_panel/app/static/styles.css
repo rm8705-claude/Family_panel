@@ -5611,7 +5611,7 @@ html[data-theme="night"] select.inp {
   /* the Christmas saver's Santa scene is exempt: it is decoration the
      family asked to see moving, and wall tablets often have Android's
      "Remove animations" on, which lands here */
-  *:not(.sv-santa, .sv-santa *, .sv-sleigh) { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
+  *:not(.sv-santa, .sv-santa *, .sv-sleigh, .sv-zoom, .sv-zoom *) { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
   /* no shake and no spinning record — the wrong PIN says so with a border */
   .pinpad.is-wrong { box-shadow: inset 0 0 0 2px var(--warn); }
   .np-disc.is-spin svg { animation: none !important; }
@@ -7114,3 +7114,41 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
 @keyframes deer { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-4deg); } 90% { transform: rotate(1deg); } }
 @keyframes flicker { from { opacity: 1; } 60% { opacity: 0.88; } to { opacity: 0.97; } }
 @keyframes eve-bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
+
+/* ---- inside the workshop: the close-up (app.js zoomHtml) ---- */
+.sv-santa.can-zoom .pole { pointer-events: auto; cursor: pointer; }
+.sv-zoom { display: none; }
+html[data-skin="christmas"] .sv-zoom:not([hidden]) {
+  display: block; position: absolute; z-index: 4; top: 5vh; right: 2.5vw; width: min(38vw, 34rem);
+  border-radius: 1.25rem; overflow: hidden; background: #2A160D;
+  border: 3px solid #F3D37A; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  animation: z-pop 0.35s cubic-bezier(.2, .9, .3, 1.3) both;
+}
+.sv-zoom svg { display: block; width: 100%; height: auto; }
+.z-cap { position: relative; padding: 0.6em 5.5em 0.7em 0.9em; color: #FFFFFF; font-family: Georgia, "Times New Roman", serif;
+  font-style: italic; font-size: clamp(15px, 1.6vw, 24px); min-height: 1.3em; }
+.z-cap span { display: block; }
+.z-cap span + span { position: absolute; left: 0.9em; top: 0.6em; }
+.z-cap em { position: absolute; right: 0.9em; bottom: 0.75em; font-family: var(--sans); font-style: normal; font-size: 0.6em; color: rgba(255, 255, 255, 0.5); }
+@keyframes z-pop { from { transform: scale(0.6); opacity: 0; transform-origin: 30% 100%; } to { transform: scale(1); opacity: 1; } }
+/* one present at a time: each set is shown for its share of the cycle */
+.z-set, .z-cap span { visibility: hidden; }
+.z-cap span:first-child { visibility: visible; }
+.z-paper { transform-box: fill-box; transform-origin: 50% 100%; animation: z-paper 8s ease-in-out infinite; }
+.z-ribbon { animation: z-ribbon 8s linear infinite; }
+.z-bow { transform-box: fill-box; transform-origin: 50% 100%; animation: z-bow 8s ease-out infinite; }
+.z-tag { transform-box: fill-box; transform-origin: 0% 0%; animation: z-tag 8s ease-out infinite; }
+.z-arm { transform-box: fill-box; transform-origin: 0% 50%; animation: z-arm 0.5s ease-in-out infinite alternate; }
+.z-arm2 { animation-delay: -0.25s; }
+.z-tick { stroke-dasharray: 24; animation: z-tick 4s ease-out infinite; }
+.z-belt { animation: z-belt 9s linear infinite; }
+@keyframes z-paper { 0%, 22% { transform: scaleY(0); } 42%, 94% { transform: scaleY(1); } 100% { transform: scaleY(1); } }
+@keyframes z-ribbon { 0%, 46% { opacity: 0; } 54%, 100% { opacity: 1; } }
+@keyframes z-bow { 0%, 56% { transform: scale(0); } 64% { transform: scale(1.25); } 70%, 100% { transform: scale(1); } }
+@keyframes z-tag { 0%, 70% { transform: rotate(-60deg) scale(0.4); opacity: 0; } 78% { transform: rotate(8deg) scale(1.05); opacity: 1; } 84%, 100% { transform: rotate(0) scale(1); opacity: 1; } }
+@keyframes z-arm { from { transform: rotate(-14deg); } to { transform: rotate(12deg); } }
+@keyframes z-tick { 0%, 20% { stroke-dashoffset: 24; } 40%, 100% { stroke-dashoffset: 0; } }
+@keyframes z-belt { from { transform: translateX(330px); } to { transform: translateX(500px); } }
+@media (max-height: 640px) {
+  html[data-skin="christmas"] .sv-zoom:not([hidden]) { top: 3vh; width: min(40vw, 30rem); }
+}
