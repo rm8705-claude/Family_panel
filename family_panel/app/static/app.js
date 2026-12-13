@@ -9747,8 +9747,8 @@
       '<path class="z-tick" d="M25 -34 l3 3 l7 -8" stroke="#2E7D4A" stroke-width="2" fill="none"/></g>';
     var turns = [
       [zElf(40, 262, 1.9, '#2E7D4A', carrot), 'Carrots for ' + names[0]],
-      [zElf(190, 262, 1.9, '#3B6FB6', brush), 'Brushing ' + names[1] + '’s coat till it shines'],
-      [zElf(340, 262, 1.9, '#8E3B9C', board), 'Rudolph’s nose check: extra bright tonight']
+      [zElf(172, 262, 1.9, '#3B6FB6', brush), 'Brushing ' + names[1] + '’s coat'],
+      [zElf(340, 262, 1.9, '#8E3B9C', board), 'Rudolph’s nose check: bright!']
     ];
     var elves = '', caps = '';
     turns.forEach(function (t, i) {
