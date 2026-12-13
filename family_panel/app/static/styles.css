@@ -7152,3 +7152,24 @@ html[data-skin="christmas"] .sv-zoom:not([hidden]) {
 @media (max-height: 640px) {
   html[data-skin="christmas"] .sv-zoom:not([hidden]) { top: 3vh; width: min(40vw, 30rem); }
 }
+
+/* toy testing and loading-dock close-ups */
+.zt-car { animation: zt-car 3.5s ease-in-out infinite; }
+.zt-robot { animation: zt-robot 7s linear infinite; }
+.zt-leg { transform-box: fill-box; transform-origin: 50% 0; animation: zt-leg 0.5s ease-in-out infinite alternate; }
+.zt-leg2 { animation-delay: -0.5s; }
+.zt-blink { animation: bulb 0.8s steps(1) infinite; }
+.zt-ball { animation: zt-ball 7s linear infinite; }
+.zt-pass { animation: zt-pass 7s steps(1) infinite; }
+.zl-gift { animation-timing-function: ease-in; animation-iteration-count: infinite; opacity: 0; }
+.zl-sack { transform-box: fill-box; transform-origin: 50% 100%; animation: zl-sack 4s ease-out infinite; }
+@keyframes zt-car { 0% { transform: translateX(150px); } 45% { transform: translateX(400px); } 50% { transform: translateX(392px) rotate(-6deg); } 95%, 100% { transform: translateX(150px); } }
+@keyframes zt-robot { from { transform: translateX(160px); } to { transform: translateX(420px); } }
+@keyframes zt-leg { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+@keyframes zt-ball {
+  0% { transform: translate(170px, -110px); } 10% { transform: translate(200px, 0) scale(1.2, 0.8); }
+  20% { transform: translate(230px, -80px); } 30% { transform: translate(260px, 0) scale(1.2, 0.8); }
+  40% { transform: translate(290px, -55px); } 50% { transform: translate(320px, 0) scale(1.15, 0.85); }
+  60% { transform: translate(350px, -30px); } 70%, 100% { transform: translate(380px, 0); } }
+@keyframes zt-pass { 0% { visibility: hidden; } 70% { visibility: visible; } }
+@keyframes zl-sack { 0%, 78% { transform: scale(1); } 86% { transform: scale(1.08, 0.94); } 94% { transform: scale(0.98, 1.03); } 100% { transform: scale(1); } }
