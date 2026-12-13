@@ -1132,6 +1132,13 @@
   var STUDIO_LOOK = { studio: 1, christmas: 1 };
   function studioLook() { return !!STUDIO_LOOK[state.skin]; }
 
+  /* the Christmas skin counts the sleeps (1-25 December); '' otherwise */
+  function xmasText() {
+    var p = String(state.today || '').split('-'), d = +p[2];
+    if (state.skin !== 'christmas' || +p[1] !== 12 || !(d <= 25)) return '';
+    return d === 25 ? 'Merry Christmas' : (25 - d) + (d === 24 ? ' sleep' : ' sleeps') + ' till Christmas';
+  }
+
   function applySkin(id, opts) {
     opts = opts || {};
     var def = skinDef(id);
@@ -1217,9 +1224,9 @@
     /* the Christmas skin counts the sleeps */
     var xm = byId('railXmas');
     if (xm) {
-      var xd = +p[2], xmas = state.skin === 'christmas' && +p[1] === 12 && xd <= 25;
-      xm.hidden = !xmas;
-      if (xmas) xm.textContent = xd === 25 ? 'Merry Christmas' : (25 - xd) + (xd === 24 ? ' sleep' : ' sleeps') + ' till Christmas';
+      var xt = xmasText();
+      xm.hidden = !xt;
+      if (xt) xm.textContent = xt;
     }
 
     var n = (D.imports && D.imports.imports && D.imports.imports.length) || 0;
@@ -9070,6 +9077,9 @@
     var parts = clockNow().split(' ');
     byId('svClock').innerHTML = esc(parts[0]) + '<i>' + esc(parts[1]) + '</i>';
     byId('svDate').textContent = fmtLongDate(state.today);
+    var xm = byId('svXmas'), xt = xmasText();
+    xm.hidden = !xt;
+    if (xt && xm.textContent !== xt) xm.textContent = xt;
     svPaintChip();
   }
 
