@@ -7125,7 +7125,7 @@ html[data-skin="christmas"] .sv-zoom:not([hidden]) {
   animation: z-pop 0.35s cubic-bezier(.2, .9, .3, 1.3) both;
 }
 .sv-zoom svg { display: block; width: 100%; height: auto; }
-.z-cap { position: relative; padding: 0.6em 5.5em 0.7em 0.9em; color: #FFFFFF; font-family: Georgia, "Times New Roman", serif;
+.z-cap { position: relative; padding: 0.6em 5.5em 0.7em 0.9em; min-height: 2.5em; line-height: 1.25; color: #FFFFFF; font-family: Georgia, "Times New Roman", serif;
   font-style: italic; font-size: clamp(15px, 1.6vw, 24px); min-height: 1.3em; }
 .z-cap span { display: block; }
 .z-cap span + span { position: absolute; left: 0.9em; right: 5.5em; top: 0.6em; }
@@ -7193,3 +7193,20 @@ html[data-skin="christmas"] .sv-zoom:not([hidden]) {
 @keyframes zs-idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
 @keyframes zs-brush { from { transform: translate(-3px, 2px); } to { transform: translate(5px, -2px); } }
 @keyframes zs-bell { from { transform: rotate(-10deg); } to { transform: rotate(10deg); } }
+
+/* mail room and kitchen close-ups */
+.zm-l { opacity: 0; animation: 3.3s linear infinite; }
+.zm-l0 { animation-name: zm-l0; } .zm-l1 { animation-name: zm-l1; } .zm-l2 { animation-name: zm-l2; }
+@keyframes zm-l0 { 0% { transform: translate(120px, 90px) rotate(0); opacity: 1; } 40% { transform: translate(220px, 40px) rotate(160deg); } 80% { transform: translate(325px, 196px) rotate(330deg); opacity: 1; } 90%, 100% { transform: translate(325px, 210px); opacity: 0; } }
+@keyframes zm-l1 { 0% { transform: translate(120px, 90px) rotate(0); opacity: 1; } 40% { transform: translate(250px, 30px) rotate(-150deg); } 80% { transform: translate(387px, 196px) rotate(-320deg); opacity: 1; } 90%, 100% { transform: translate(387px, 210px); opacity: 0; } }
+@keyframes zm-l2 { 0% { transform: translate(120px, 90px) rotate(0); opacity: 1; } 40% { transform: translate(280px, 24px) rotate(170deg); } 80% { transform: translate(449px, 196px) rotate(350deg); opacity: 1; } 90%, 100% { transform: translate(449px, 210px); opacity: 0; } }
+.zm-stamp { animation: zm-stamp 0.8s ease-in infinite; }
+@keyframes zm-stamp { 0%, 100% { transform: translateY(-6px); } 45%, 55% { transform: translateY(5px); } }
+.zk-tray { animation: zk-tray 6s ease-in-out infinite; }
+@keyframes zk-tray { 0%, 12% { transform: translate(54px, 196px); opacity: 0; } 22%, 34% { transform: translate(54px, 196px); opacity: 1; } 60%, 82% { transform: translate(300px, 210px); opacity: 1; } 92%, 100% { transform: translate(300px, 210px); opacity: 0; } }
+.zk-ice { animation: zk-ice 2.4s steps(1) infinite; }
+@keyframes zk-ice { 0% { opacity: 0; } 50% { opacity: 1; } }
+.zk-steam { animation: zk-steam 2.8s ease-out infinite; }
+@keyframes zk-steam { from { transform: translateY(6px); opacity: 0; } 40% { opacity: 0.6; } to { transform: translateY(-10px); opacity: 0; } }
+.zk-mrs { animation: zk-mrs 3.6s ease-in-out infinite alternate; }
+@keyframes zk-mrs { from { transform: translateX(0); } to { transform: translateX(-10px); } }

@@ -9155,7 +9155,17 @@
     'the reindeer are on extra carrots this week',
     'the teddy bears are getting their stitches checked',
     'Santa is reading letters by the fire',
-    'the toy trains are doing laps of the workshop'
+    'the toy trains are doing laps of the workshop',
+    'the elves are counting the chimneys in Queensland',
+    'Comet has a new set of jingle bells',
+    'the sleigh is getting a fresh coat of red paint',
+    'an elf tested a trampoline and hit the ceiling',
+    'Santa is trying on his big boots',
+    'the North Pole post office is overflowing with letters',
+    'Blitzen ate a whole bucket of carrots',
+    'the elves are packing sunscreen for the trip to Australia',
+    'Mrs Claus is knitting Santa a new scarf',
+    'the elves practised landing on a hot tin roof'
   ];
 
   function sleighSvg() {
@@ -9193,19 +9203,24 @@
       .concat(made.map(function (n) { return { name: n, surprise: false }; }));
   }
 
+  /* The news changes every 10 minutes. The family turns up once every
+     three hours or so, and never about presents (so it doesn't sound like
+     a mountain of them); every other line is about some other child
+     somewhere in the world, to show how many kids Santa has. */
   function santaNews(k) {
-    var all = santaRecipients(), names = all.map(function (r) { return r.name; });
-    var mine = [
-      function (n) { return 'Santa just ticked ' + n + ' off the Nice list'; },
-      function (n) { return 'an elf is wrapping something for ' + n; },
-      function (n) { return 'Santa is reading ' + n + '\u2019s letter again'; },
-      function (n) { return 'a present with ' + n + '\u2019s name on it just went into the sleigh'; },
-      function (n, r) { return r.surprise ? 'the elves are wrapping a secret for ' + n : 'Santa is painting a rocking horse for ' + n; },
-      function (n, r) { return r.surprise ? 'Santa says ' + n + '\u2019s present is top secret' : 'the elves are stitching up a teddy for ' + n; }
-    ];
-    if (names.length && k % 3 === 0) {
-      var who = all[Math.floor(k / 3) % all.length];
-      return mine[Math.floor(k / 3) % mine.length](who.name, who);
+    var fam = santaFamily().filter(function (n) { return !/^(mum|dad)$/i.test(n); });
+    if (fam.length && k % 18 === 0) {
+      var f = fam[Math.floor(k / 18) % fam.length];
+      return Math.floor(k / 18) % 2 ? 'Santa just ticked ' + f + ' off the Nice list' : 'Santa says ' + f + ' has been a good helper this year';
+    }
+    if (k % 2 === 0) {
+      var n = MADE_UP[(k * 7) % MADE_UP.length], pl = PLACES[(k * 5) % PLACES.length], w = WISHES[(k * 3) % WISHES.length];
+      return [
+        'the elves are building ' + w + ' for ' + n + ' in ' + pl,
+        n + ' in ' + pl + ' wrote to ask for ' + w,
+        'a present for ' + n + ' in ' + pl + ' just went into the sleigh',
+        'Santa is checking ' + n + '\u2019s letter from ' + pl
+      ][Math.floor(k / 2) % 4];
     }
     return ELF_NEWS[k % ELF_NEWS.length];
   }
@@ -9217,7 +9232,6 @@
   function poleScene(pile, asleep) {
     var all = santaRecipients();
     var open = all.filter(function (r) { return !r.surprise; }).map(function (r) { return r.name; });
-    var secret = all.filter(function (r) { return r.surprise; }).map(function (r) { return r.name; });
     /* a paper gift tag on a string, hung in the window above the toy */
     var tag = function (name, x, y) {
       if (!name) return '';
@@ -9324,15 +9338,12 @@
       '<circle cx="0" cy="246" r="7" fill="#E9BE97"/><path d="M-8 242 L0 226 L10 238 Z" fill="#C8202B"/><circle cx="10" cy="238" r="2.4" fill="#F4F4F4"/>' +
       '<g class="p-hammer"><rect x="4" y="252" width="16" height="4" rx="2" fill="#2E7D4A"/>' +
       '<rect x="18" y="242" width="3" height="14" fill="#8B5A2B"/><rect x="14" y="239" width="11" height="6" rx="1.5" fill="#8A9097"/></g></g>' +
-      (secret.length
-        ? '<g transform="translate(598,248)"><rect width="22" height="18" fill="#C8202B"/><rect x="9.5" width="3" height="18" fill="#F3D37A"/>' +
-          '<rect y="7.5" width="22" height="3" fill="#F3D37A"/><path d="M11 0 q-7 -7 -9 -1 z M11 0 q7 -7 9 -1 z" fill="#F3D37A"/></g>'
-        : '<g transform="translate(600,250)"><circle cx="8" cy="8" r="7" fill="#A0663A"/><circle cx="3" cy="2" r="3" fill="#A0663A"/><circle cx="13" cy="2" r="3" fill="#A0663A"/>' +
-          '<circle cx="8" cy="16" r="9" fill="#A0663A"/></g>') +
+      '<g transform="translate(600,250)"><circle cx="8" cy="8" r="7" fill="#A0663A"/><circle cx="3" cy="2" r="3" fill="#A0663A"/><circle cx="13" cy="2" r="3" fill="#A0663A"/>' +
+      '<circle cx="8" cy="16" r="9" fill="#A0663A"/></g>' +
       '<g class="p-awake">' + [[592, 250, '#FFF3B0'], [598, 246, '#F3D37A'], [588, 246, '#FFFFFF']].map(function (k) {
         return '<circle class="p-spark" cx="' + k[0] + '" cy="' + k[1] + '" r="1.8" fill="' + k[2] + '" style="transform-box:fill-box;transform-origin:center"/>';
       }).join('') + '</g>' +
-      tag(secret[0] || open[1] || open[0], 610, 222) +
+      tag(open[1] || open[0], 610, 222) +
       '<rect x="548" y="264" width="82" height="6" fill="#6B3A22"/>' +
       '<rect x="548" y="212" width="82" height="58" fill="none" stroke="#5B3320" stroke-width="4"/>' +
       '<path d="M470 300 V246 Q500 222 530 246 V300 Z" class="pw" fill="#FFB347"/>' +
@@ -9561,20 +9572,32 @@
   /* who gets what: the family's presents are secrets; the shown toys go to
      made-up children, different every time */
   var MADE_UP = ['Oliver', 'Charlotte', 'Jack', 'Mia', 'Noah', 'Isla', 'Lucas', 'Ava', 'Leo', 'Grace',
-    'Harry', 'Ruby', 'Archie', 'Matilda', 'Henry', 'Willow', 'Hudson', 'Sienna', 'Theo', 'Frankie'];
+    'Harry', 'Ruby', 'Archie', 'Matilda', 'Henry', 'Willow', 'Hudson', 'Sienna', 'Theo', 'Frankie',
+    'Aiko', 'Kofi', 'Priya', 'Mateo', 'Freya', 'Arjun', 'Lena', 'Tane', 'Amara', 'Finn', 'Yuki', 'Sofia',
+    'Hamish', 'Indi', 'Omar', 'Elsie', 'Kai', 'Nina', 'Jarrah', 'Lucia', 'Ivo', 'Maya', 'Ezra', 'Pip'];
+  var PLACES = ['Perth', 'Darwin', 'Hobart', 'Cairns', 'Adelaide', 'Toowoomba', 'Townsville', 'Ballarat',
+    'Alice Springs', 'Broome', 'Mackay', 'Bendigo', 'Auckland', 'Tokyo', 'London', 'Nairobi', 'Toronto',
+    'Dublin', 'Suva', 'Oslo', 'Lima', 'Mumbai', 'Reykjavik', 'Cape Town'];
+  var WISHES = ['a bike', 'a kite', 'a telescope', 'a skateboard', 'a train set', 'a puppy plush', 'a paint set',
+    'a cricket bat', 'a drum kit', 'a microscope', 'a treehouse kit', 'a scooter', 'roller skates', 'a ukulele',
+    'a magic set', 'a dinosaur', 'a doll\u2019s house', 'a robot', 'a soccer ball', 'a book about space'];
   function zoomPeople() {
     var fam = santaFamily(), taken = fam.map(function (n) { return n.toLowerCase(); });
-    var strangers = shuffled(MADE_UP.filter(function (n) { return taken.indexOf(n.toLowerCase()) < 0; }));
+    var places = shuffled(PLACES), wishes = shuffled(WISHES);
+    var strangers = shuffled(MADE_UP.filter(function (n) { return taken.indexOf(n.toLowerCase()) < 0; }))
+      .map(function (n, i) { return { name: n, place: places[i % places.length], wish: wishes[i % wishes.length] }; });
     return { family: fam, strangers: strangers };
   }
 
   function zoomWrapping(P) {
-    /* four presents: two family secrets and two made-up children, alternating */
-    var fam = shuffled(P.family).slice(0, 2), toys = shuffled(SANTA_TOYS), all = [];
-    for (var k = 0; k < 2; k++) {
-      if (fam[k]) all.push({ name: fam[k], surprise: true });
-      all.push({ name: P.strangers[k], surprise: false, toy: toys[k] });
+    /* five presents: four for children around the world, and just one
+       for someone in the family (a mystery box), somewhere in the middle */
+    var toys = shuffled(SANTA_TOYS), all = [];
+    for (var k = 0; k < 4; k++) {
+      var st = P.strangers[k];
+      all.push({ name: st.name, label: st.name + ' in ' + st.place, surprise: false, toy: toys[k % toys.length] });
     }
+    if (P.family.length) all.splice(1 + Math.floor(Math.random() * 3), 0, { name: shuffled(P.family)[0], surprise: true });
     var n = all.length, stations = '', caps = '';
     all.forEach(function (who, i) {
       var toy = who.surprise ? SANTA_SECRET : who.toy, show = zTurn(i, n, 8);
@@ -9585,14 +9608,14 @@
         '<g class="z-bow"><ellipse cx="200" cy="146" rx="12" ry="7" fill="#F3D37A" transform="rotate(-20 200 146)"/>' +
         '<ellipse cx="222" cy="146" rx="12" ry="7" fill="#F3D37A" transform="rotate(20 222 146)"/><circle cx="211" cy="149" r="5" fill="#E0B341"/></g>' +
         '<g class="z-tag"><path d="M244 170 q10 2 16 10" stroke="#8B5A2B" stroke-width="1.5" fill="none"/>' + zTag(who.name, 258, 176, 18) + '</g></g>';
-      caps += '<span style="' + show + '">Wrapping ' + (who.surprise ? 'a surprise' : 'a ' + esc(toy[0])) + ' for ' + esc(who.name) + '</span>';
+      caps += '<span style="' + show + '">Wrapping ' + (who.surprise ? 'a surprise for ' + esc(who.name) : 'a ' + esc(toy[0]) + ' for ' + esc(who.label)) + '</span>';
     });
     var list = P.family.map(function (k, i) {
-      var y = 64 + i * 22;
-      return '<text x="168" y="' + y + '" font-family="Georgia, serif" font-size="15" fill="#3A2418">' + esc(k) + '</text>' +
+      var y = 60 + i * 18;
+      return '<text x="168" y="' + y + '" font-family="Georgia, serif" font-size="14" fill="#3A2418">' + esc(k) + '</text>' +
         '<path class="z-tick" style="animation-delay:' + (i * 0.6) + 's" d="M246 ' + (y - 6) + ' l5 5 l10 -11" stroke="#2E7D4A" stroke-width="3" fill="none" stroke-linecap="round"/>';
     }).join('');
-    var beltNames = [P.family[0], P.strangers[2], P.family[1] || P.strangers[3]];
+    var beltNames = [P.strangers[5].name, P.strangers[6].name, P.strangers[7].name];
     var belt = beltNames.map(function (nm, i) {
       var c = ['#3B6FB6', '#2E7D4A', '#8E3B9C'][i];
       return '<g class="z-belt" style="animation-delay:' + (-i * 3) + 's"><rect x="0" y="-34" width="38" height="34" rx="2" fill="' + c + '"/>' +
@@ -9607,10 +9630,10 @@
         '<rect x="24" y="24" width="96" height="78" fill="#173A5E"/><path d="M72 24 v78 M24 63 h96" stroke="#4A2A1A" stroke-width="5"/>' +
         '<rect x="24" y="24" width="96" height="78" fill="none" stroke="#4A2A1A" stroke-width="6"/>' +
         '<circle cx="40" cy="40" r="2" fill="#FFF"/><circle cx="96" cy="52" r="1.6" fill="#FFF"/><circle cx="58" cy="84" r="1.4" fill="#FFF"/>' +
-        '<g transform="translate(34,0) rotate(-2 210 70)"><rect x="156" y="16" width="118" height="' + (60 + P.family.length * 22) + '" fill="#FBF6E8"/>' +
+        '<g transform="translate(34,0) rotate(-2 210 70)"><rect x="156" y="16" width="118" height="' + (66 + P.family.length * 18) + '" fill="#FBF6E8"/>' +
         '<circle cx="215" cy="20" r="4" fill="#C8202B"/>' +
         '<text x="215" y="42" text-anchor="middle" font-family="Georgia, serif" font-size="17" font-style="italic" font-weight="700" fill="#B3192A">Nice list</text>' +
-        list + '</g>' +
+        list + '<text x="168" y="' + (60 + P.family.length * 18) + '" font-family="Georgia, serif" font-size="11.5" font-style="italic" fill="#6B5A44">+ 2 billion more</text></g>' +
         '<path d="M330 92 H470" stroke="#4A2A1A" stroke-width="7"/>' +
         '<circle cx="350" cy="76" r="13" fill="#3B6FB6"/><path d="M337 76 h26" stroke="#F3D37A" stroke-width="3"/>' +
         '<rect x="376" y="62" width="26" height="26" fill="#E0B341"/><rect x="404" y="70" width="18" height="18" fill="#2E7D4A"/>' +
@@ -9637,11 +9660,11 @@
     ];
     var n = tests.length, stations = '', caps = '';
     tests.forEach(function (t, i) {
-      var show = zTurn(i, n, 7), kid = P.strangers[i];
+      var show = zTurn(i, n, 7), kid = P.strangers[i].name, from = P.strangers[i].name + ' in ' + P.strangers[i].place;
       stations += '<g class="z-set" style="' + show + '"><g transform="translate(0,224)">' + t[1] + '</g>' +
         '<g class="zt-pass"><g transform="translate(250,90)">' + zTag(kid, 0, 0, 16) + '</g>' +
         '<text x="292" y="152" text-anchor="middle" font-family="Georgia, serif" font-size="20" font-weight="700" fill="#2FA84F">Passed!</text></g></g>';
-      caps += '<span style="' + show + '">Testing a ' + esc(t[0]) + ' for ' + esc(kid) + '</span>';
+      caps += '<span style="' + show + '">Testing a ' + esc(t[0]) + ' for ' + esc(from) + '</span>';
     });
     var goggles = '<rect x="-9" y="-51" width="8" height="6" rx="2" fill="#7BD3F7" stroke="#2A1A10" stroke-width="1.2"/>' +
       '<rect x="1" y="-51" width="8" height="6" rx="2" fill="#7BD3F7" stroke="#2A1A10" stroke-width="1.2"/>' +
@@ -9665,8 +9688,9 @@
 
   function zoomLoading(P) {
     /* family secrets and made-up children, in turn, down the chute */
-    var fam = shuffled(P.family), who = [];
-    for (var k = 0; k < 4; k++) who.push(k % 2 === 0 && fam[k / 2] ? fam[k / 2] : P.strangers[k]);
+    var who = P.strangers.slice(8, 12).map(function (st) { return st.name; }), where = {};
+    P.strangers.slice(8, 12).forEach(function (st) { where[st.name] = st.place; });
+    if (P.family.length) who.splice(1 + Math.floor(Math.random() * 3), 0, shuffled(P.family)[0]);
     var n = who.length, per = 4, gifts = '', caps = '';
     var cols = ['#C8202B', '#2E7D4A', '#3B6FB6', '#8E3B9C'];
     who.forEach(function (nm, i) {
@@ -9674,7 +9698,7 @@
       gifts += '<g class="zl-gift" style="animation-delay:' + (-(per * n - per * i) % (per * n)) + 's;animation-duration:' + (per * n) + 's;animation-name:zl-slide' + n + '">' +
         '<rect x="-20" y="-34" width="40" height="34" rx="2" fill="' + cols[i % 4] + '"/><rect x="-3" y="-34" width="6" height="34" fill="#F3D37A"/>' +
         '<rect x="-20" y="-20" width="40" height="6" fill="#F3D37A"/><g transform="translate(-22,-56)">' + zTag(nm, 0, 0, 12) + '</g></g>';
-      caps += '<span style="' + show + '">Into the sack: ' + (P.family.indexOf(nm) >= 0 ? 'a secret for ' : 'a present for ') + esc(nm) + '</span>';
+      caps += '<span style="' + show + '">Into the sack: ' + (P.family.indexOf(nm) >= 0 ? 'a secret for ' + esc(nm) : 'a present for ' + esc(nm) + ' in ' + esc(where[nm])) + '</span>';
     });
     var x = (100 / n);
     var slide = '@keyframes zl-slide' + n + ' {' +
@@ -9774,6 +9798,100 @@
     };
   }
 
+  /* the mail room: letters shoot out of a pipe into country bins, an elf
+     stamps them, and a board counts the day's letters */
+  var COUNTRIES = ['Australia', 'Japan', 'Kenya', 'Canada', 'Brazil', 'India', 'Ireland', 'Fiji', 'Mexico', 'Norway', 'Egypt', 'Iceland'];
+
+  function zoomMail(P) {
+    var bins = shuffled(COUNTRIES).slice(0, 3);
+    if (bins.indexOf('Australia') < 0) bins[0] = 'Australia';
+    var bx = [300, 362, 424];
+    var basket = bx.map(function (x, i) {
+      return '<text x="' + (x + 25) + '" y="186" text-anchor="middle" font-family="Georgia, serif" font-size="10.5" font-weight="700" fill="#F3D37A">' +
+        bins[i].toUpperCase() + '</text>' +
+        '<path d="M' + x + ' 196 h50 l-5 60 h-40 z" fill="#A0703F"/><path d="M' + (x + 4) + ' 210 h42 M' + (x + 6) + ' 226 h38 M' + (x + 8) + ' 242 h34" stroke="#7E5530" stroke-width="2"/>' +
+        '<rect x="' + (x + 8) + '" y="190" width="14" height="10" fill="#FBF6E8"/><rect x="' + (x + 26) + '" y="188" width="14" height="10" fill="#FBF6E8" transform="rotate(10 ' + (x + 33) + ' 193)"/>';
+    }).join('');
+    var env = '<rect x="-9" y="-6" width="18" height="12" fill="#FBF6E8"/><path d="M-9 -6 l9 7 l9 -7" stroke="#B9A98A" stroke-width="1.2" fill="none"/>' +
+      '<rect x="4" y="-5" width="4" height="4" fill="#C8202B"/>';
+    var letters = [0, 1, 2, 3, 4, 5].map(function (i) {
+      return '<g class="zm-l zm-l' + (i % 3) + '" style="animation-delay:' + (-i * 0.55) + 's">' + env + '</g>';
+    }).join('');
+    var b = new Date(santaNow() + SANTA_HOME * 3600000);
+    var count = fmtBig(1800000 + (b.getUTCHours() * 60 + b.getUTCMinutes()) * 2311);
+    var stamp = '<g class="zm-stamp"><path d="M10 -30 l14 0" stroke="#2E7D4A" stroke-width="6" stroke-linecap="round"/>' +
+      '<rect x="20" y="-44" width="8" height="12" rx="2" fill="#8B5A2B"/><rect x="17" y="-33" width="14" height="5" rx="1" fill="#C8202B"/></g>';
+    var s0 = P.strangers[0];
+    var turns = [
+      'Sorting letters from ' + bins[0] + ', ' + bins[1] + ' and ' + bins[2],
+      s0.name + ' in ' + s0.place + ' asked for ' + s0.wish,
+      count + ' letters so far today'
+    ];
+    var caps = turns.map(function (t, i) { return '<span style="' + zTurn(i, 3, 6) + '">' + esc(t) + '</span>'; }).join('');
+    return {
+      css: zTurnCss(3), caps: caps,
+      svg: Z_WALL +
+        '<rect x="150" y="14" width="200" height="32" rx="4" fill="#2A1A10"/>' +
+        '<text x="250" y="36" text-anchor="middle" font-family="Georgia, serif" font-size="16" fill="#F3D37A" letter-spacing="1.5">LETTERS TO SANTA</text>' +
+        /* the pipe the post arrives by */
+        '<path d="M0 70 H96 q20 0 24 16" stroke="#8A9097" stroke-width="22" fill="none"/><path d="M0 62 H96" stroke="#B9BEC4" stroke-width="3"/>' +
+        /* letters today board */
+        '<rect x="372" y="60" width="96" height="56" rx="4" fill="#1C2B22"/>' +
+        '<text x="420" y="80" text-anchor="middle" font-family="Georgia, serif" font-size="10" fill="#B9D6C3" letter-spacing="1">TODAY</text>' +
+        '<text x="420" y="104" text-anchor="middle" font-family="Georgia, serif" font-size="15" font-weight="700" fill="#FFFFFF">' + count + '</text>' +
+        '<rect x="0" y="256" width="480" height="44" fill="#4A2A1A"/>' +
+        /* the elf with the stamp at a desk */
+        zElf(66, 236, 2.0, '#2E7D4A', stamp) +
+        '<rect x="40" y="212" width="190" height="12" fill="#8B5A2B"/><path d="M52 224 v32 M218 224 v32" stroke="#6B4423" stroke-width="8"/>' +
+        '<g transform="translate(150,204)">' + env + '</g><g transform="translate(176,206) rotate(-8)">' + env + '</g>' +
+        basket + letters
+    };
+  }
+
+  /* Mrs Claus's kitchen: trays of gingerbread out of the oven, an elf
+     icing buttons, cocoa steaming for the night shift */
+  function zoomKitchen() {
+    var gb = function (x, y, s, iced) {
+      return '<g transform="translate(' + x + ',' + y + ') scale(' + s + ')"><circle cx="0" cy="-22" r="8" fill="#B0703C"/>' +
+        '<path d="M0 -14 v18 M-11 -8 h22 M-5 4 l-5 12 M5 4 l5 12" stroke="#B0703C" stroke-width="8" stroke-linecap="round"/>' +
+        (iced ? '<g class="zk-ice"><circle cx="-3" cy="-24" r="1.3" fill="#FFF"/><circle cx="3" cy="-24" r="1.3" fill="#FFF"/>' +
+          '<path d="M-3 -19 q3 2 6 0" stroke="#FFF" stroke-width="1.2" fill="none"/><circle cx="0" cy="-6" r="1.8" fill="#E5484D"/><circle cx="0" cy="0" r="1.8" fill="#2FA84F"/></g>' : '') +
+        '</g>';
+    };
+    var pipe = '<g class="z-arm"><path d="M10 -30 l14 8" stroke="#8E3B9C" stroke-width="6" stroke-linecap="round"/>' +
+      '<path d="M22 -26 l12 6 l-9 5 z" fill="#FBF6E8"/></g>';
+    var tray = gb(14, -4, 0.8) + gb(40, -4, 0.8) + gb(66, -4, 0.8);
+    var turns = ['Mrs Claus is baking gingerbread', 'Icing buttons on the gingerbread men', 'Hot cocoa for the night shift'];
+    var caps = turns.map(function (t, i) { return '<span style="' + zTurn(i, 3, 6) + '">' + esc(t) + '</span>'; }).join('');
+    var mug = function (x) {
+      return '<rect x="' + x + '" y="196" width="18" height="18" rx="3" fill="#C8202B"/><path d="M' + (x + 18) + ' 200 q8 4 0 10" stroke="#C8202B" stroke-width="3" fill="none"/>' +
+        '<path class="zk-steam" d="M' + (x + 5) + ' 190 q-4 -8 2 -14 q5 -6 0 -12 M' + (x + 12) + ' 190 q-4 -8 2 -14" stroke="#FFFFFF" stroke-width="2" fill="none" opacity=".6"/>';
+    };
+    return {
+      css: zTurnCss(3), caps: caps,
+      svg: '<rect width="480" height="300" fill="#F1E6D2"/>' +
+        '<path d="M0 30 H480 M0 60 H480 M0 90 H480 M0 120 H480 M0 150 H480 M0 180 H480 M60 0 V214 M120 0 V214 M180 0 V214 M240 0 V214 M300 0 V214 M360 0 V214 M420 0 V214" stroke="#E2D3B8" stroke-width="2"/>' +
+        '<path d="M0 0 H480 V24 H0 Z" fill="#C8202B"/><path d="M0 24 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0 q20 14 40 0" fill="#C8202B"/>' +
+        /* oven */
+        '<rect x="24" y="110" width="140" height="150" rx="6" fill="#2A2A2E"/><rect x="38" y="146" width="112" height="70" rx="4" class="pw" fill="#FF9F45"/>' +
+        '<rect x="38" y="122" width="112" height="12" rx="3" fill="#4A4A52"/><circle cx="58" cy="128" r="4" fill="#B9BEC4"/><circle cx="78" cy="128" r="4" fill="#B9BEC4"/>' +
+        '<g class="zk-tray"><rect x="0" y="0" width="80" height="5" fill="#9AA0A6"/>' + tray + '</g>' +
+        /* table, iced gingerbread, mugs of cocoa */
+        '<rect x="180" y="214" width="300" height="14" fill="#8B5A2B"/><rect x="180" y="228" width="300" height="72" fill="#6B4423"/>' +
+        gb(236, 210, 1, true) + gb(276, 210, 1, false) + mug(390) + mug(424) +
+        '<rect x="0" y="260" width="180" height="40" fill="#C9B79A"/>' +
+        zElf(190, 236, 2.1, '#8E3B9C', pipe) +
+        /* Mrs Claus with a fresh tray */
+        '<g class="zk-mrs"><path d="M318 214 l8 -64 h28 l8 64 z" fill="#B3192A"/><rect x="328" y="160" width="24" height="44" rx="3" fill="#FFFFFF"/>' +
+        '<circle cx="340" cy="132" r="15" fill="#E9BE97"/><circle cx="340" cy="114" r="10" fill="#ECECEC"/>' +
+        '<path d="M324 128 q16 -20 32 0" stroke="#ECECEC" stroke-width="7" fill="none"/>' +
+        '<circle cx="334" cy="134" r="4" fill="none" stroke="#6B4A2A" stroke-width="1.5"/><circle cx="346" cy="134" r="4" fill="none" stroke="#6B4A2A" stroke-width="1.5"/>' +
+        '<path d="M335 142 q5 4 10 0" stroke="#A04A3A" stroke-width="1.6" fill="none"/>' +
+        '<path d="M354 170 l26 -6" stroke="#B3192A" stroke-width="7" stroke-linecap="round"/>' +
+        '<rect x="372" y="158" width="64" height="5" fill="#9AA0A6"/>' + gb(388, 154, 0.7) + gb(410, 154, 0.7) + '</g>'
+    };
+  }
+
   /* the kids from santa_kids, then Mum and Dad: the Nice list, and the only
      presents that stay a mystery */
   function santaFamily() {
@@ -9781,10 +9899,10 @@
     return (c.santa_kids || []).map(function (n) { return String(n).trim(); }).filter(Boolean).concat(['Mum', 'Dad']);
   }
 
-  var ZOOM = { timer: null, scene: Math.floor(Math.random() * 4) };
+  var ZOOM = { timer: null, scene: Math.floor(Math.random() * 6) };
   function zoomHtml() {
     var P = zoomPeople();
-    var s = [zoomWrapping, zoomTesting, zoomLoading, zoomStables][ZOOM.scene % 4](P);
+    var s = [zoomWrapping, zoomTesting, zoomLoading, zoomStables, zoomMail, zoomKitchen][ZOOM.scene % 6](P);
     ZOOM.scene++;
     return '<svg viewBox="0 0 480 300" aria-hidden="true">' + Z_DEFS + s.svg + '</svg>' +
       '<style>' + s.css + '</style><div class="z-cap">' + s.caps + '<em>Tap to close</em></div>';
