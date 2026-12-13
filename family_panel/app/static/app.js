@@ -8848,13 +8848,24 @@
   }
 
   /* Behind the screensaver / sleep screen while a trip is due. */
+  /* The map can be put away for the trip it's showing (the "Hide map"
+     button on the saver); the next trip brings it back. */
+  var MAP_OFF = { key: '' };
+  function tripKey(t) { return t ? (t.id || t.label) + '@' + t.leave_at : ''; }
+  function mapHiddenFor(t) { return !!t && MAP_OFF.key === tripKey(t); }
+
   function paintTripMaps() {
     var trip = dueTrip();
-    var sv = byId('svMap'), sl = byId('sleepMap');
+    var sv = byId('svMap'), sl = byId('sleepMap'), btn = byId('svMapX');
     var saverUp = SV && SV.on, sleepUp = !byId('sleep').hidden;
-    if (trip && mapReady() && saverUp) { mapInto(sv, trip, false); byId('saver').classList.add('with-map'); }
+    var hidden = mapHiddenFor(trip);
+    if (trip && mapReady() && saverUp && !hidden) { mapInto(sv, trip, false); byId('saver').classList.add('with-map'); }
     else { mapOutOf(sv); byId('saver').classList.remove('with-map'); }
-    if (trip && mapReady() && sleepUp && !saverUp) mapInto(sl, trip, false);
+    if (btn) {
+      btn.hidden = !(trip && mapReady() && saverUp);
+      btn.textContent = hidden ? 'Show map' : 'Hide map';
+    }
+    if (trip && mapReady() && sleepUp && !saverUp && !hidden) mapInto(sl, trip, false);
     else mapOutOf(sl);
   }
 
@@ -9461,7 +9472,8 @@
      (its map and traffic fill the saver) or the radar on screen. */
   function santaYields() {
     var rd = byId('svRadar');
-    return !!(dueTrip() || (rd && !rd.hidden));
+    var trip = dueTrip();
+    return !!((trip && !mapHiddenFor(trip)) || (rd && !rd.hidden));
   }
 
   /* ---- inside the workshop: the close-up a tap on the workshop opens ----
@@ -9839,6 +9851,14 @@
     }
     /* the workshop opens its close-up; the close-up closes on a tap */
     if (t && t.closest('#svZoom')) { e.preventDefault(); e.stopPropagation(); zoomOpen(false); return; }
+    if (t && t.closest('#svMapX')) {
+      e.preventDefault(); e.stopPropagation();
+      var due = dueTrip();
+      MAP_OFF.key = mapHiddenFor(due) ? '' : tripKey(due);
+      paintTripMaps();
+      paintSanta();
+      return;
+    }
     if (t && t.closest('.sv-santa.can-zoom .pole')) { e.preventDefault(); e.stopPropagation(); zoomOpen(true); return; }
     var onChip = t && t.closest('#svRainChip');
     var onCorner = t && t.closest('#svRadar') && !radarUp;
