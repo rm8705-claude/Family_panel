@@ -38,7 +38,7 @@ Everything else (`ha_tiles`, Magic Import, weather) can be added later.
 | `sonos_tts` / `sonos_announce_volume` | The **Announce** key on the Sonos sheet reads a line out over the music, then the music carries on. `sonos_tts` is the text-to-speech entity that says it (from **Developer tools → States**, e.g. `tts.google_translate_en_com` or `tts.piper`); leave it empty to hide the key. `sonos_announce_volume` is how loud, in percent (default 40), and never above the night limit. |
 | `screen.sleep` / `screen.wake` | 24-hour `HH:MM`. Between these times the screensaver runs dimmed (the same layout as the day). It still comes on after the idle minutes, and doesn't turn a tablet's backlight off; see SETUP.md for that. |
 | `admin_pin` | 4-digit PIN for settings changes and redeeming stars, when `require_pin` is on. Change it from the default. |
-| `santa_kids` | First names, comma separated, for the gift tags and elf news on the Christmas screensaver. Optional. |
+| `santa_kids` | First names, comma separated, of the kids whose presents stay a surprise on the Christmas screensaver (wrapped, never shown or named). Everyone else on the panel gets their toy shown. Optional. |
 | `require_pin` | Ask for `admin_pin` before chore changes, star redemptions and tile arranging. Off by default. |
 | `llm_provider` | `anthropic` (cloud, needs `anthropic_api_key`) or `lmstudio` (a local LLM server on your LAN, needs `lmstudio_base_url`) — used only for Magic Import. |
 | `anthropic_api_key` | Your Anthropic API key. Only needed if `llm_provider` is `anthropic`. |

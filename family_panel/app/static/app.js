@@ -9169,26 +9169,33 @@
 
   /* The elf news, with the family worked in: every third line is about
      one of them (their first name only, from the panel's people). */
-  /* The kids named in the add-on's santa_kids option; failing that, the
-     panel's people (first names, not the shared "Family" calendar). */
-  function santaKids() {
+  /* Everyone the elves make presents for: the kids from santa_kids first
+     (their toys stay a surprise: never drawn, never named), then the rest of
+     the panel's people (their toys are shown and named). */
+  function santaRecipients() {
     var c = (D.status && D.status.config) || {};
-    if (c.santa_kids && c.santa_kids.length) return c.santa_kids;
-    return people().map(function (p) { return String(p.name || '').split(' ')[0]; })
-      .filter(function (n) { return n && !/^family$/i.test(n); });
+    var kids = (c.santa_kids || []).map(function (n) { return String(n).trim(); }).filter(Boolean);
+    var lower = kids.map(function (n) { return n.toLowerCase(); });
+    var others = people().map(function (p) { return String(p.name || '').split(' ')[0]; })
+      .filter(function (n) { return n && !/^family$/i.test(n) && lower.indexOf(n.toLowerCase()) < 0; });
+    return kids.map(function (n) { return { name: n, surprise: true }; })
+      .concat(others.map(function (n) { return { name: n, surprise: false }; }));
   }
 
   function santaNews(k) {
-    var names = santaKids();
+    var all = santaRecipients(), names = all.map(function (r) { return r.name; });
     var mine = [
       function (n) { return 'Santa just ticked ' + n + ' off the Nice list'; },
       function (n) { return 'an elf is wrapping something for ' + n; },
       function (n) { return 'Santa is reading ' + n + '\u2019s letter again'; },
       function (n) { return 'a present with ' + n + '\u2019s name on it just went into the sleigh'; },
-      function (n) { return 'Santa is painting a rocking horse for ' + n; },
-      function (n) { return 'the elves are stitching up a teddy for ' + n; }
+      function (n, r) { return r.surprise ? 'the elves are wrapping a secret for ' + n : 'Santa is painting a rocking horse for ' + n; },
+      function (n, r) { return r.surprise ? 'Santa says ' + n + '\u2019s present is top secret' : 'the elves are stitching up a teddy for ' + n; }
     ];
-    if (names.length && k % 3 === 0) return mine[Math.floor(k / 3) % mine.length](names[Math.floor(k / 3) % names.length]);
+    if (names.length && k % 3 === 0) {
+      var who = all[Math.floor(k / 3) % all.length];
+      return mine[Math.floor(k / 3) % mine.length](who.name, who);
+    }
     return ELF_NEWS[k % ELF_NEWS.length];
   }
 
@@ -9197,7 +9204,9 @@
      windows lit, elves carrying presents out to the sleigh. `pile` (0-1)
      is how full the sleigh is; `asleep` puts the lights out. */
   function poleScene(pile, asleep) {
-    var kids = santaKids();
+    var all = santaRecipients();
+    var open = all.filter(function (r) { return !r.surprise; }).map(function (r) { return r.name; });
+    var secret = all.filter(function (r) { return r.surprise; }).map(function (r) { return r.name; });
     /* a paper gift tag on a string, hung in the window above the toy */
     var tag = function (name, x, y) {
       if (!name) return '';
@@ -9293,7 +9302,7 @@
       '<g transform="translate(422,0)"><path d="M0 263 q13 6 26 0" stroke="#8B5A2B" stroke-width="2.4" fill="none"/>' +
       '<path d="M5 264 v-8 M21 264 v-8" stroke="#C8202B" stroke-width="2.4"/><rect x="3" y="250" width="20" height="8" rx="3" fill="#C8202B"/>' +
       '<path d="M19 252 l5 -10 l5 2 l-3 9 z" fill="#C8202B"/><path d="M22 243 l-3 6" stroke="#F3D37A" stroke-width="2"/></g>' +
-      tag(kids[0], 436, 222) +
+      tag(open[0], 436, 222) +
       '<g class="p-paint"><path d="M410 252 l14 -2" stroke="#B3192A" stroke-width="5" stroke-linecap="round"/>' +
       '<path d="M423 250 l9 -3" stroke="#8B5A2B" stroke-width="2"/><circle cx="433" cy="247" r="2.2" fill="#F3D37A"/></g></g>' +
       '<rect x="370" y="264" width="82" height="6" fill="#6B3A22"/>' +
@@ -9304,12 +9313,15 @@
       '<circle cx="0" cy="246" r="7" fill="#E9BE97"/><path d="M-8 242 L0 226 L10 238 Z" fill="#C8202B"/><circle cx="10" cy="238" r="2.4" fill="#F4F4F4"/>' +
       '<g class="p-hammer"><rect x="4" y="252" width="16" height="4" rx="2" fill="#2E7D4A"/>' +
       '<rect x="18" y="242" width="3" height="14" fill="#8B5A2B"/><rect x="14" y="239" width="11" height="6" rx="1.5" fill="#8A9097"/></g></g>' +
-      '<g transform="translate(600,250)"><circle cx="8" cy="8" r="7" fill="#A0663A"/><circle cx="3" cy="2" r="3" fill="#A0663A"/><circle cx="13" cy="2" r="3" fill="#A0663A"/>' +
-      '<circle cx="8" cy="16" r="9" fill="#A0663A"/></g>' +
+      (secret.length
+        ? '<g transform="translate(598,248)"><rect width="22" height="18" fill="#C8202B"/><rect x="9.5" width="3" height="18" fill="#F3D37A"/>' +
+          '<rect y="7.5" width="22" height="3" fill="#F3D37A"/><path d="M11 0 q-7 -7 -9 -1 z M11 0 q7 -7 9 -1 z" fill="#F3D37A"/></g>'
+        : '<g transform="translate(600,250)"><circle cx="8" cy="8" r="7" fill="#A0663A"/><circle cx="3" cy="2" r="3" fill="#A0663A"/><circle cx="13" cy="2" r="3" fill="#A0663A"/>' +
+          '<circle cx="8" cy="16" r="9" fill="#A0663A"/></g>') +
       '<g class="p-awake">' + [[592, 250, '#FFF3B0'], [598, 246, '#F3D37A'], [588, 246, '#FFFFFF']].map(function (k) {
         return '<circle class="p-spark" cx="' + k[0] + '" cy="' + k[1] + '" r="1.8" fill="' + k[2] + '" style="transform-box:fill-box;transform-origin:center"/>';
       }).join('') + '</g>' +
-      tag(kids[1] || kids[0], 610, 222) +
+      tag(secret[0] || open[1] || open[0], 610, 222) +
       '<rect x="548" y="264" width="82" height="6" fill="#6B3A22"/>' +
       '<rect x="548" y="212" width="82" height="58" fill="none" stroke="#5B3320" stroke-width="4"/>' +
       '<path d="M470 300 V246 Q500 222 530 246 V300 Z" class="pw" fill="#FFB347"/>' +
@@ -9479,13 +9491,22 @@
     }]
   ];
 
+  /* a kid's present: a plain box, so nobody sees what's inside */
+  var SANTA_SECRET = ['surprise', function () {
+    return '<rect x="180" y="170" width="62" height="54" rx="2" fill="#B88A55"/><path d="M180 186 h62" stroke="#9C7140" stroke-width="2"/>' +
+      '<rect x="204" y="170" width="14" height="54" fill="#D9B98A" opacity=".7"/>' +
+      '<text x="211" y="214" text-anchor="middle" font-family="Georgia, serif" font-size="22" font-weight="700" fill="#6B4A2A">?</text>';
+  }];
+
   function zoomHtml() {
-    var kids = santaKids().slice(0, 4);
-    if (!kids.length) kids = ['You'];
-    var n = Math.max(2, kids.length), cycle = 8 * n;     // 8 s per present
-    var stations = '', caps = '';
+    var all = santaRecipients().slice(0, 6);
+    if (!all.length) all = [{ name: 'You', surprise: false }];
+    var kids = all.map(function (r) { return r.name; });
+    var n = Math.max(2, all.length), cycle = 8 * n;     // 8 s per present
+    var stations = '', caps = '', t = 0;
     for (var i = 0; i < n; i++) {
-      var kid = kids[i % kids.length], toy = SANTA_TOYS[i % SANTA_TOYS.length];
+      var who = all[i % all.length], kid = who.name;
+      var toy = who.surprise ? SANTA_SECRET : SANTA_TOYS[t++ % SANTA_TOYS.length];
       var show = 'animation:z-turn' + n + ' ' + cycle + 's steps(1) infinite;animation-delay:' + (-(cycle - 8 * i) % cycle) + 's';
       var tagW = Math.max(70, kid.length * 11 + 26);
       stations += '<g class="z-set" style="' + show + '">' +
@@ -9498,7 +9519,7 @@
         '<rect x="258" y="176" width="' + tagW + '" height="30" rx="4" fill="#FBF6E8" stroke="#C8202B" stroke-width="2"/>' +
         '<text x="' + (258 + tagW / 2) + '" y="197" text-anchor="middle" font-family="Georgia, serif" font-size="18" font-weight="700" fill="#B3192A">' +
         esc(kid) + '</text></g></g>';
-      caps += '<span style="' + show + '">Wrapping a ' + esc(toy[0]) + ' for ' + esc(kid) + '</span>';
+      caps += '<span style="' + show + '">Wrapping ' + (who.surprise ? 'a surprise' : 'a ' + esc(toy[0])) + ' for ' + esc(kid) + '</span>';
     }
     var list = kids.map(function (k, i) {
       var y = 64 + i * 22;
