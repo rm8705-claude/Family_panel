@@ -9260,11 +9260,17 @@
       '<circle class="p-nose" cx="84" cy="262" r="9" fill="#FF3B30" opacity=".35"/><circle cx="84" cy="262" r="3" fill="#FF3B30"/></g></g>' +
       '<g class="p-eat" transform="translate(104,0)"><path d="M0 300 v-18 q0 -10 12 -10 h14 l8 10 l4 2 v4 l-6 0 l-6 -6 v18 h-6 v-12 h-14 v12 z" fill="#9C6B3F"/>' +
       '<path d="M32 280 l2 -10 M32 280 l7 -7" stroke="#E8CFA8" stroke-width="2" fill="none"/></g>' +
+      '<g class="p-awake"><g transform="translate(92,300) scale(1.5)"><path d="M-7 -20 h14 l3 16 h-20 z" fill="#3B6FB6"/>' +
+      '<circle cx="0" cy="-26" r="6" fill="#E9BE97"/><path d="M-8 -30 L0 -52 L9 -36 Z" fill="#C8202B"/><circle cx="9" cy="-36" r="2.4" fill="#F2F2F2"/>' +
+      '<g class="p-pat"><path d="M5 -17 l13 -2" stroke="#3B6FB6" stroke-width="4" stroke-linecap="round"/><circle cx="18.5" cy="-19" r="2.4" fill="#E9BE97"/></g>' +
+      '<path d="M-4 -4 v6 M4 -4 v6" stroke="#2A1A10" stroke-width="3" stroke-linecap="round"/></g>' +
+      '<path class="p-heart" d="M122 258 c-3 -4 -9 -1 -6 3 l6 5 l6 -5 c3 -4 -3 -7 -6 -3 z" fill="#E5484D"/>' +
+      '<path class="p-heart p-heart2" d="M232 244 c-3 -4 -9 -1 -6 3 l6 5 l6 -5 c3 -4 -3 -7 -6 -3 z" fill="#E5484D"/></g>' +
       '<path d="M134 300 v-12 h30 v12 z" fill="#5B3A22"/><path d="M136 290 q6 -8 12 -2 q6 -8 14 0" stroke="#D9B44A" stroke-width="3" fill="none"/>' +
       '<g class="p-awake" transform="translate(268,300) scale(1.6)"><path d="M-7 -20 h14 l3 16 h-20 z" fill="#2E7D4A"/>' +
       '<circle cx="0" cy="-26" r="6" fill="#E9BE97"/><path d="M-8 -30 L0 -52 L9 -36 Z" fill="#C8202B" transform="scale(-1,1)"/>' +
       '<g class="p-feed"><path d="M-6 -16 l-12 -4" stroke="#2E7D4A" stroke-width="4" stroke-linecap="round"/>' +
-      '<path d="M-18 -21 l-9 -2 l8 5 z" fill="#F08A24"/><path d="M-18 -21 l3 -4 M-17 -20 l4 -2" stroke="#3E9B4F" stroke-width="1.4"/></g>' +
+      '<path class="p-carrot" d="M-18 -21 l-9 -2 l8 5 z" fill="#F08A24"/><path d="M-18 -21 l3 -4 M-17 -20 l4 -2" stroke="#3E9B4F" stroke-width="1.4"/></g>' +
       '<path d="M-4 -4 v6 M4 -4 v6" stroke="#2A1A10" stroke-width="3" stroke-linecap="round"/></g>' +
       '<path d="M276 300 h28 M276 288 h28" stroke="#6B4A33" stroke-width="3"/>' +
       '<path d="M300 300 v-22" stroke="#6B4A33" stroke-width="4"/>' +
@@ -9300,6 +9306,9 @@
       '<rect x="18" y="242" width="3" height="14" fill="#8B5A2B"/><rect x="14" y="239" width="11" height="6" rx="1.5" fill="#8A9097"/></g></g>' +
       '<g transform="translate(600,250)"><circle cx="8" cy="8" r="7" fill="#A0663A"/><circle cx="3" cy="2" r="3" fill="#A0663A"/><circle cx="13" cy="2" r="3" fill="#A0663A"/>' +
       '<circle cx="8" cy="16" r="9" fill="#A0663A"/></g>' +
+      '<g class="p-awake">' + [[592, 250, '#FFF3B0'], [598, 246, '#F3D37A'], [588, 246, '#FFFFFF']].map(function (k) {
+        return '<circle class="p-spark" cx="' + k[0] + '" cy="' + k[1] + '" r="1.8" fill="' + k[2] + '" style="transform-box:fill-box;transform-origin:center"/>';
+      }).join('') + '</g>' +
       tag(kids[1] || kids[0], 610, 222) +
       '<rect x="548" y="264" width="82" height="6" fill="#6B3A22"/>' +
       '<rect x="548" y="212" width="82" height="58" fill="none" stroke="#5B3320" stroke-width="4"/>' +
@@ -9465,7 +9474,7 @@
     }
     /* the fly-by: every ~4 minutes, every 90 s on Christmas Eve night */
     var every = p.act === 'flight' ? 90000 : 240000;
-    if (fly && Date.now() - SANTA.flyAt > every && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (fly && Date.now() - SANTA.flyAt > every) {
       SANTA.flyAt = Date.now();
       if (!fly.firstChild) fly.innerHTML = sleighSvg();
       fly.style.top = (3 + Math.random() * 4).toFixed(1) + 'rem';

@@ -5608,7 +5608,10 @@ html[data-theme="night"] select.inp {
   .burst { display: none; }
   .tick, .switch .track::after { transition: none; }
   html.theme-fading, html.theme-fading * { transition: none !important; }
-  * { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
+  /* the Christmas saver's Santa scene is exempt: it is decoration the
+     family asked to see moving, and wall tablets often have Android's
+     "Remove animations" on, which lands here */
+  *:not(.sv-santa, .sv-santa *, .sv-sleigh) { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
   /* no shake and no spinning record — the wrong PIN says so with a border */
   .pinpad.is-wrong { box-shadow: inset 0 0 0 2px var(--warn); }
   .np-disc.is-spin svg { animation: none !important; }
@@ -7024,7 +7027,8 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
   100% { transform: translate(-20vw, 0) rotate(-3deg); opacity: 1; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
+/* always on, reduced motion or not (see the reduced-motion block) */
+@media all {
   .pe { animation: elf-walk 9.6s linear infinite; }
   .pe-bob { animation: elf-bob 0.45s ease-in-out infinite alternate; }
   .p-aur { animation: aurora 14s ease-in-out infinite alternate; }
@@ -7048,11 +7052,16 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
   .sv-santa.is-lap .p-lap { display: block; }
   .sv-santa.is-lap .p-lap-s { animation: lap 20s ease-in-out 1 forwards; }
   .p-feed { transform-origin: -6px -16px; animation: feed 3s ease-in-out infinite; }
+  .p-deer { animation: deer-take 3s ease-in-out infinite; }
+  .p-carrot { transform-box: fill-box; transform-origin: 100% 50%; animation: munch 3s ease-in-out infinite; }
+  .p-pat { transform-origin: 5px -17px; animation: pat 0.55s ease-in-out infinite alternate; }
+  .p-heart { transform-box: fill-box; transform-origin: 50% 100%; animation: heart 3.3s ease-out infinite; }
+  .p-heart2 { animation-delay: -1.6s; }
+  .p-spark { animation: spark 1.2s linear infinite; }
   .p-eat { animation: eat 4s ease-in-out infinite; }
   .p-train { animation: train 26s linear infinite; }
   .eve-bob { animation: eve-bob 2.6s ease-in-out infinite alternate; }
 }
-@media (prefers-reduced-motion: reduce) { .pe { opacity: 1; } }
 /* door (x 500) to sleigh (x 740), and back empty-handed out of sight */
 @keyframes elf-walk {
   0% { transform: translate(505px, 0); opacity: 0; }
@@ -7060,10 +7069,15 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
   44% { transform: translate(735px, 0); opacity: 1; }
   50%, 100% { transform: translate(745px, 0); opacity: 0; }
 }
+@keyframes deer-take { 0%, 30%, 100% { transform: rotate(0); } 45%, 60% { transform: rotate(5deg); } }
+@keyframes munch { 0%, 40% { transform: scaleX(1); opacity: 1; } 55% { transform: scaleX(0.55); } 68% { transform: scaleX(0.15); opacity: 1; } 72%, 88% { opacity: 0; } 100% { transform: scaleX(1); opacity: 1; } }
+@keyframes pat { from { transform: rotate(-14deg); } to { transform: rotate(8deg); } }
+@keyframes heart { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-26px) scale(1); opacity: 0; } }
+@keyframes spark { 0%, 44% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1.2); } 62%, 100% { opacity: 0; transform: scale(1.6); } }
 @keyframes elf-hammer { from { transform: rotate(-40deg); } to { transform: rotate(10deg); } }
 /* the snowball fight: on for ~20 s of every 2.5 minutes */
 .p-snow, .p-lap { display: none; }
-@media (prefers-reduced-motion: no-preference) { .p-snow { display: block; } }
+.p-snow { display: block; }
 @keyframes snow-show { 0%, 86% { opacity: 0; } 87%, 99% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes ball {
   0% { transform: translate(262px, 310px); opacity: 1; }
@@ -7092,7 +7106,7 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
 @keyframes reach { from { transform: rotate(-12deg); } to { transform: rotate(10deg); } }
 @keyframes tray { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg); } }
 @keyframes feed { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-12deg); } }
-@keyframes eat { 0%, 100% { transform: translate(104px, 0); } 50% { transform: translate(104px, 3px); } }
+@keyframes eat { 0%, 100% { transform: translate(104px, 0); } 50% { transform: translate(104px, 4px); } }
 @keyframes train { from { transform: translateX(-90px); } to { transform: translateX(1010px); } }
 @keyframes elf-bob { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
 @keyframes aurora { from { transform: translateX(-30px); opacity: 0.25; } to { transform: translateX(30px); opacity: 0.55; } }
