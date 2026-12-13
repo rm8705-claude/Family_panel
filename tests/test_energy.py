@@ -1140,3 +1140,41 @@ def test_car_isnt_blamed_when_tonight_runs_out_after_midnight_anyway():
     assert o["tonight"]["spare_kwh"] < 0.3 and not ("12:00" <= o["tonight"]["runs_out"] < "21:00")
     c = o["car"]
     assert c["ok"] and c["stop_by"] is None
+
+
+def test_car_by_three_pm_in_percent_and_km():
+    # 10 A from 10 to 3 = 5 h x 2.4 kW x 0.88 into a 65 kWh car = +16 %,
+    # ~65 km at 16 kWh/100 km; from 50 % that's ~66 % by 3 pm
+    cfg = dict(CFG, ev_amps="6,8,10", car_schedule="10:00-15:00")
+    now = datetime(2026, 12, 14, 8, 0, tzinfo=db.LOCAL_TZ)
+    b = energy.car_by_end(cfg, 50.0, 10, now)
+    kw = energy.ev_kw(10, cfg)
+    kwh = 5 * kw * energy.CHG_EFF
+    assert b["at"] == "15:00" and b["day"] == "today"
+    assert b["added_pct"] == round(kwh / 65 * 100) and b["soc"] == round(50 + kwh / 65 * 100)
+    assert abs(b["km"] - kwh / 16 * 100) <= 5
+    # after 3 pm it's tomorrow's window; nearly full caps at full
+    late = energy.car_by_end(cfg, 95.0, 10, now.replace(hour=16))
+    assert late["day"] == "tomorrow" and late["soc"] == 100 and late["full"]
+    # level unknown: still the % and km added
+    assert energy.car_by_end(cfg, None, 10, now)["soc"] is None
+
+
+def test_plugged_in_before_the_window_doesnt_count_as_charging():
+    # pressed "plugged in" at 7 am with a 10-3 schedule: nothing until 10
+    cfg = dict(CFG, car_schedule="10:00-15:00")
+    t7 = datetime(2026, 12, 14, 7, 0, tzinfo=db.LOCAL_TZ)
+    energy.set_car(cfg, soc=50, now=t7)
+    energy.set_car(cfg, plugged=True, amps=10, now=t7)
+    st = energy.car_state()
+    assert round(energy.car_soc_now(cfg, st, t7.replace(hour=9, minute=59))) == 50
+    at11 = energy.car_soc_now(cfg, st, t7.replace(hour=11))
+    assert abs(at11 - (50 + energy.ev_kw(10, cfg) * energy.CHG_EFF / 65 * 100)) < 0.2
+    # after 3 pm it stops rising
+    assert abs(energy.car_soc_now(cfg, st, t7.replace(hour=17)) - energy.car_soc_now(cfg, st, t7.replace(hour=15))) < 0.01
+    # the overnight offer: pressed after the window closed, it charges straight away
+    db.set_json_setting(energy.CAR_KEY, None)
+    t18 = t7.replace(hour=18)
+    energy.set_car(cfg, soc=50, now=t18)
+    energy.set_car(cfg, plugged=True, amps=10, now=t18)
+    assert energy.car_soc_now(cfg, energy.car_state(), t18.replace(hour=20)) > 55

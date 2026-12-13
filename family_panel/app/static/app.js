@@ -4793,8 +4793,22 @@
       figs = '<p class="car-note">Set how full the car is to see what filling it takes.</p>';
     }
     var warn = carWarnLine(e);
+    var be = byEndTxt(c);
+    if (be) figs = '<div class="car-lines car-byend"><div class="car-line"><span class="car-k">' + esc(be[0]) + '</span>' +
+      '<span class="car-v' + (be[2] ? ' is-ok' : '') + '">' + esc(be[1]) + '</span></div></div>' + figs;
     return seg + (warn ? '<p class="car-warn">' + esc(warn) + '</p>' : '') + slider + figs +
       '<div class="car-test"><button class="btn sm ghost" data-act="car-notify-test">Test phone alert</button></div>';
+  }
+
+  /* energy.car_by_end: what the car gains by the end of today's window
+     (tomorrow's once it has closed) -> [label, text, full?] or null */
+  function byEndTxt(c) {
+    var b = c && c.by_end;
+    if (!b || (!b.kwh && !b.soc)) return null;
+    var k = 'By ' + fmtTime(b.at) + (b.day === 'tomorrow' ? ' tomorrow' : '');
+    var add = '+' + b.added_pct + '% · ~' + b.km + ' km';
+    var v = b.soc != null ? (b.full ? 'Full' : '~' + b.soc + '%') + ' (' + add + ')' : add;
+    return [k, v + (b.told ? '' : ' if it’s on at ' + b.amps + ' A'), !!b.full];
   }
 
   /* grid prices by time of day (energy.car_info: cloud.parts, bands) */
@@ -4965,6 +4979,8 @@
     }
     var car = evCarRow(e, o);
     rows.push(['Car', car[0], car[1], carBtnHtml(e)]);
+    var be = (e.car && (e.car.plugged || e.detected)) ? byEndTxt(e.car) : null;
+    if (be) rows.push([be[0], be[2] ? 'ok' : '', be[1], '']);
     var t = e.tomorrow;
     if (t && t.ratio != null) {
       rows.push([t.day === 'today' ? 'Today' : 'Tomorrow', t.dull ? 'warn' : '',
@@ -10745,6 +10761,12 @@
       var c = M.car || (M.car = { plugged: true, amps: 8, soc: 50 });
       var out = { plugged: !!c.plugged, amps: c.plugged ? c.amps : null, soc: c.soc, soc_said: c.soc,
         usable_kwh: 65, rate_c: 45, pct_per_kwh: 1.35 };
+      if (c.plugged) {
+        var bh = 3.5, bk = Math.min(bh * c.amps * 0.24 * 0.88, c.soc != null ? (100 - c.soc) / 100 * 65 : 99);
+        out.by_end = { at: '15:00', day: 'today', amps: c.amps, kwh: Math.round(bk * 10) / 10, told: true,
+          added_pct: Math.round(bk / 65 * 100), km: Math.round(bk / 16 * 100 / 5) * 5,
+          soc: c.soc != null ? Math.round(Math.min(100, c.soc + bk / 65 * 100)) : null, full: false };
+      }
       if (c.soc == null) return out;
       var full = (100 - c.soc) / 100 * 65 / 0.88, bat = Math.min(6.4, full), rest = full - bat;
       out.to_full_kwh = Math.round(full * 10) / 10;

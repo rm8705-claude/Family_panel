@@ -1166,9 +1166,60 @@ def car_soc_now(config: dict, st: dict, now: datetime) -> float | None:
     if st.get("plugged") and st.get("amps"):
         start = max(t for t in (_ts(st.get("soc_at")), _ts(st.get("since"))) if t) \
             if (st.get("soc_at") or st.get("since")) else now
-        hrs = max(0.0, (now - start).total_seconds() / 3600)
+        hrs = _charging_hours(config, st, start, now)
         soc += hrs * ev_kw(int(st["amps"]), config) * CHG_EFF / _car_usable(config) * 100
     return min(100.0, soc)
+
+
+def _charging_hours(config: dict, st: dict, start: datetime, end: datetime) -> float:
+    """Hours the car actually draws between start and end. On a schedule it
+    only charges inside the window — plugged in at 7 am, nothing happens
+    until 10 — unless "plugged in" was pressed after a window had closed
+    (the overnight offer), which charges straight away."""
+    if end <= start:
+        return 0.0
+    sch = _sched_today(config, start)
+    if not sch:
+        return (end - start).total_seconds() / 3600
+    since = _ts(st.get("since"))
+    total, day = 0.0, start.replace(hour=0, minute=0, second=0, microsecond=0)
+    while day < end:
+        a, b = _sched_today(config, day)
+        if b <= a:
+            b += timedelta(days=1)
+        lo, hi = max(start, a), min(end, b)
+        if hi > lo:
+            total += (hi - lo).total_seconds() / 3600
+        # the overnight offer: plugged in after this window closed, so it
+        # charges from then until the next window opens
+        if since and since >= b:
+            lo, hi = max(start, since, b), min(end, a + timedelta(days=1))
+            if hi > lo:
+                total += (hi - lo).total_seconds() / 3600
+        day += timedelta(days=1)
+    return total
+
+
+def car_by_end(config: dict, soc: float | None, amps: int, now: datetime) -> dict | None:
+    """With the car on at `amps`: what it adds by the end of today's charging
+    window (tomorrow's once today's has closed) — percent, km and, when the
+    level is known, where it ends up."""
+    sch = _sched_today(config, now)
+    if not sch:
+        return None
+    a, b = sch
+    day = "today"
+    if now >= b:
+        a, b, day = a + timedelta(days=1), b + timedelta(days=1), "tomorrow"
+    hrs = max(0.0, (b - max(now, a)).total_seconds() / 3600)
+    usable = _car_usable(config)
+    kwh = hrs * ev_kw(amps, config) * CHG_EFF                       # into the car
+    if soc is not None:
+        kwh = min(kwh, max(0.0, (100 - soc) / 100 * usable))
+    return {"at": _hhmm(b), "day": day, "amps": amps, "kwh": round(kwh, 1),
+            "added_pct": round(kwh / usable * 100), "km": int(round(kwh / _car_use(config) * 100 / 5) * 5),
+            "soc": round(min(100.0, soc + kwh / usable * 100)) if soc is not None else None,
+            "full": soc is not None and soc + kwh / usable * 100 >= 99.5}
 
 
 def set_car(config: dict, plugged: bool | None = None, amps: int | None = None,
@@ -1207,7 +1258,8 @@ def _car_said(config: dict, now: datetime) -> dict:
     return st
 
 
-def car_info(config: dict, st: dict, now: datetime, battery_kwh: float) -> dict:
+def car_info(config: dict, st: dict, now: datetime, battery_kwh: float,
+             amps_seen: int | None = None) -> dict:
     """Filling the car: how much, how long, from where, and what the grid
     share would cost."""
     soc = car_soc_now(config, st, now)
@@ -1216,6 +1268,14 @@ def car_info(config: dict, st: dict, now: datetime, battery_kwh: float) -> dict:
            "soc": round(soc) if soc is not None else None, "soc_said": st.get("soc"),
            "soc_at": st.get("soc_at"), "usable_kwh": usable, "rate_c": rate,
            "pct_per_kwh": round(CHG_EFF / usable * 100, 2)}
+    # by the end of the charging window: on the current it was told, or the
+    # one the load suggests when nobody said
+    on_amps = int(st["amps"]) if st.get("plugged") and st.get("amps") else amps_seen
+    if on_amps:
+        be = car_by_end(config, soc, int(on_amps), now)
+        if be:
+            be["told"] = bool(st.get("plugged"))
+            out["by_end"] = be
     if soc is None:
         return out
     amps = _cfg_amps(config)
@@ -1470,7 +1530,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     # filling the car: tonight's battery share is what's spare after the
     # house — from the sunset outlook in the day, the plan's own at night
     share = ol["tonight"]["spare_kwh"] if ol else spare
-    out["car"] = car_info(config, said, now, max(0.0, share))
+    out["car"] = car_info(config, said, now, max(0.0, share), amps_seen=(seen or {}).get("amps"))
     if amps_now and amps_now in opts:
         cur = opts[amps_now]
         out["now"] = cur
