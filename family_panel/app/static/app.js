@@ -118,6 +118,15 @@
     return fmtTime(pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()));
   }
 
+  /* the rail clock: the am / pm set small, so 10:09 am stays on one line */
+  function paintRailClock() {
+    var el = byId('railClock');
+    if (!el) return;
+    var t = clockNow(), m = /^(.*?)\s*([ap]\.?m\.?)$/i.exec(t);
+    var html = m ? esc(m[1]) + '<small class="rc-ap">' + esc(m[2]) + '</small>' : esc(t);
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
   /* Debug-footer timestamps: render whatever the API gives us in house style,
@@ -1118,6 +1127,11 @@
     } catch (e) { return 'studio'; }         // private mode / storage disabled
   }
 
+  /* Studio's layout (Apple Home style) is shared by the skins that wear it;
+     their colours stay their own. */
+  var STUDIO_LOOK = { studio: 1, christmas: 1 };
+  function studioLook() { return !!STUDIO_LOOK[state.skin]; }
+
   function applySkin(id, opts) {
     opts = opts || {};
     var def = skinDef(id);
@@ -1133,6 +1147,7 @@
     }
     state.skin = def.id;
     root.setAttribute('data-skin', def.id);
+    if (STUDIO_LOOK[def.id]) root.setAttribute('data-look', 'studio'); else root.removeAttribute('data-look');
     if (opts.persist !== false) {
       try { localStorage.setItem(SKIN_KEY, def.id); } catch (e) { /* nothing to do */ }
     }
@@ -1197,7 +1212,7 @@
     byId('railWeekday').textContent = DOW_SHORT[dowOf(t)];
     byId('railDay').textContent = pad2(p[2]);
     byId('railMonth').textContent = MON_SHORT[p[1] - 1];
-    byId('railFull').textContent = state.skin === 'studio'
+    byId('railFull').textContent = studioLook()
       ? (+p[2]) + ' ' + MON_LONG[p[1] - 1] : fmtDMY(t);
     /* the Christmas skin counts the sleeps */
     var xm = byId('railXmas');
@@ -1254,7 +1269,7 @@
        never disagree: renderRail() repaints the spine whenever a load lands,
        and when only the spine moved the clock sat a minute behind it until
        the next 30 s tick. */
-    byId('railClock').textContent = clockNow();
+    paintRailClock();
     var el = byId('spine');
     var now = nowMins();
     var pct = spinePct(now);
@@ -2550,7 +2565,7 @@
        counting double */
     var slots = (body.match(/class="tile[ "]/g) || []).length +
       (body.match(/class="tile[^"]* is-(fan|tv|sonos|media|cams|aircon)[ "]/g) || []).length +
-      (state.skin === 'studio' ? (body.match(/class="tile[^"]* is-solar[ "]/g) || []).length : 0) +
+      (studioLook() ? (body.match(/class="tile[^"]* is-solar[ "]/g) || []).length : 0) +
       (body.match(/class="tile[^"]* is-ac3[ "]/g) || []).length;
     /* three rows once there are enough tiles to need them: wider keys
        beat a row of slivers whose buttons cut off */
@@ -2589,7 +2604,7 @@
         (t.type === 'tv' ? ' is-tv' : '') +
         (t.type === 'solar' ? ' is-solar' : '') + '"' +
         (sol ? ' data-act="solar-open" role="button" tabindex="0"' : '') + '>' +
-        '<div class="t-label">' + esc(t.type === 'solar' && state.skin === 'studio' ? 'Energy' : t.label) +
+        '<div class="t-label">' + esc(t.type === 'solar' && studioLook() ? 'Energy' : t.label) +
         '</div>' + tileBody(t) +
         (off ? '' : tileActions(t)) + '</div>';
     }
@@ -4504,7 +4519,7 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M5 16V11l2-5h10l2 5v5M3 16h18v2.5H3zM7 11h10"/><circle cx="7.5" cy="16" r="1.4"/><circle cx="16.5" cy="16" r="1.4"/></svg>' +
       '<span>' + esc(carShort(ev)) + '</span></button>' : '';
-    if (state.skin === 'studio') {
+    if (studioLook()) {
       return '<div class="sol-split"><div class="sol-txt">' +
         '<div class="sol-main"><span class="sol-pv mono">' + (f.pct == null ? '—' : Math.round(f.pct)) +
         '</span><span class="sol-u">%</span></div>' +
@@ -5046,7 +5061,7 @@
     var p = saverLines();
     if (!p) { host.hidden = true; return; }
     var pct = p.f.pct != null ? Math.round(p.f.pct) : null;
-    if (state.skin === 'studio') {
+    if (studioLook()) {
       /* labels over numbers, then one status line each for tonight and the car */
       var f = p.f;
       var st = function (k, v, u) {
@@ -5250,7 +5265,7 @@
 
   function solarSheetHtml(t) {
     return '<button class="close-x pf-close" data-act="close-sheet" aria-label="Close">' + ICON.close + '</button>' +
-      '<div class="pf-diagram">' + (state.skin === 'studio' ? '<div id="pfHub"></div>' : pfSvg()) + '</div>' +
+      '<div class="pf-diagram">' + (studioLook() ? '<div id="pfHub"></div>' : pfSvg()) + '</div>' +
       '<div class="pf-side">' +
       '<div class="pf-title">' + esc(t.label || 'Solar') + '</div>' +
       '<div class="pf-figs">' +
@@ -9321,7 +9336,7 @@
     state.sonosPin = readSonosPin();
 
     render();
-    byId('railClock').textContent = clockNow();   // tick()'s first fire is 30s away
+    paintRailClock();   // tick()'s first fire is 30s away
 
     updateSleep();
 

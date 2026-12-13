@@ -48,6 +48,7 @@
     if (m === 'night' || m === 'day') theme = m;
   } catch (e) { /* private mode or an old browser: warm paper, day */ }
   root.setAttribute('data-skin', skin);
+  if (skin === 'studio' || skin === 'christmas') root.setAttribute('data-look', 'studio');
   /* Only a forced ?theme= is settled here — the real dusk/dawn decision needs
      the sunset times, so app.js makes it a few milliseconds later. */
   if (theme) root.setAttribute('data-theme', theme);
