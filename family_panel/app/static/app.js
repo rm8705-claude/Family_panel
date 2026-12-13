@@ -9169,13 +9169,24 @@
 
   /* The elf news, with the family worked in: every third line is about
      one of them (their first name only, from the panel's people). */
+  /* The kids named in the add-on's santa_kids option; failing that, the
+     panel's people (first names, not the shared "Family" calendar). */
+  function santaKids() {
+    var c = (D.status && D.status.config) || {};
+    if (c.santa_kids && c.santa_kids.length) return c.santa_kids;
+    return people().map(function (p) { return String(p.name || '').split(' ')[0]; })
+      .filter(function (n) { return n && !/^family$/i.test(n); });
+  }
+
   function santaNews(k) {
-    var names = people().map(function (p) { return String(p.name || '').split(' ')[0]; }).filter(Boolean);
+    var names = santaKids();
     var mine = [
       function (n) { return 'Santa just ticked ' + n + ' off the Nice list'; },
       function (n) { return 'an elf is wrapping something for ' + n; },
       function (n) { return 'Santa is reading ' + n + '\u2019s letter again'; },
-      function (n) { return 'a present with ' + n + '\u2019s name on it just went into the sleigh'; }
+      function (n) { return 'a present with ' + n + '\u2019s name on it just went into the sleigh'; },
+      function (n) { return 'Santa is painting a rocking horse for ' + n; },
+      function (n) { return 'the elves are stitching up a teddy for ' + n; }
     ];
     if (names.length && k % 3 === 0) return mine[Math.floor(k / 3) % mine.length](names[Math.floor(k / 3) % names.length]);
     return ELF_NEWS[k % ELF_NEWS.length];
@@ -9186,6 +9197,17 @@
      windows lit, elves carrying presents out to the sleigh. `pile` (0-1)
      is how full the sleigh is; `asleep` puts the lights out. */
   function poleScene(pile, asleep) {
+    var kids = santaKids();
+    /* a paper gift tag on a string, hung in the window above the toy */
+    var tag = function (name, x, y) {
+      if (!name) return '';
+      var w = Math.max(30, name.length * 7.6 + 12);
+      return '<g class="p-awake" transform="translate(' + x + ',' + y + ')"><g class="p-tag">' +
+        '<path d="M0 -10 V2" stroke="#8B5A2B" stroke-width="1.2"/>' +
+        '<path d="M' + (-w / 2) + ' 2 h' + w + ' v17 h-' + w + ' z" fill="#FBF6E8" stroke="#C8202B" stroke-width="1.4"/>' +
+        '<text x="0" y="15" text-anchor="middle" font-family="Georgia, serif" font-size="12.5" font-weight="700" fill="#B3192A">' +
+        esc(name) + '</text></g></g>';
+    };
     var pine = function (x, s, c) {
       return '<g transform="translate(' + x + ',300) scale(' + s + ')">' +
         '<path d="M0 -120 L-34 -60 H-18 L-44 -16 H-24 L-52 28 H52 L24 -16 H44 L18 -60 H34 Z" fill="' + (c || '#173324') + '"/>' +
@@ -9209,6 +9231,13 @@
       gifts += '<g transform="translate(' + spots[i][0] + ',' + spots[i][1] + ')"><rect width="20" height="18" fill="' + pal[i % 6] + '"/>' +
         '<rect x="8.5" width="3" height="18" fill="#F3D37A" opacity=".85"/></g>';
     }
+    var standElf = function (coat) {
+      return '<path d="M-7 -20 h14 l3 16 h-20 z" fill="' + coat + '"/><circle cx="0" cy="-26" r="6" fill="#E9BE97"/>' +
+        '<path d="M-8 -30 L0 -52 L9 -36 Z" fill="#C8202B"/><circle cx="9" cy="-36" r="2.4" fill="#F2F2F2"/>' +
+        '<g class="p-throw"><path d="M5 -17 l9 -8" stroke="' + coat + '" stroke-width="4" stroke-linecap="round"/></g>' +
+        '<path d="M-4 -4 v6 M4 -4 v6" stroke="#2A1A10" stroke-width="3" stroke-linecap="round"/>';
+    };
+    var lapSleigh = '<g transform="scale(-1.3,1.3)">' + sleighSvg().replace('<svg ', '<svg x="0" y="0" width="190" height="40" ') + '</g>';
     var win = function (x, y, w, h) {
       return '<rect class="pw" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#FFC861"/>' +
         '<path d="M' + (x + w / 2) + ' ' + y + 'v' + h + 'M' + x + ' ' + (y + h / 2) + 'h' + w + '" stroke="#5B3320" stroke-width="3"/>';
@@ -9258,6 +9287,7 @@
       '<g transform="translate(422,0)"><path d="M0 263 q13 6 26 0" stroke="#8B5A2B" stroke-width="2.4" fill="none"/>' +
       '<path d="M5 264 v-8 M21 264 v-8" stroke="#C8202B" stroke-width="2.4"/><rect x="3" y="250" width="20" height="8" rx="3" fill="#C8202B"/>' +
       '<path d="M19 252 l5 -10 l5 2 l-3 9 z" fill="#C8202B"/><path d="M22 243 l-3 6" stroke="#F3D37A" stroke-width="2"/></g>' +
+      tag(kids[0], 436, 222) +
       '<g class="p-paint"><path d="M410 252 l14 -2" stroke="#B3192A" stroke-width="5" stroke-linecap="round"/>' +
       '<path d="M423 250 l9 -3" stroke="#8B5A2B" stroke-width="2"/><circle cx="433" cy="247" r="2.2" fill="#F3D37A"/></g></g>' +
       '<rect x="370" y="264" width="82" height="6" fill="#6B3A22"/>' +
@@ -9270,6 +9300,7 @@
       '<rect x="18" y="242" width="3" height="14" fill="#8B5A2B"/><rect x="14" y="239" width="11" height="6" rx="1.5" fill="#8A9097"/></g></g>' +
       '<g transform="translate(600,250)"><circle cx="8" cy="8" r="7" fill="#A0663A"/><circle cx="3" cy="2" r="3" fill="#A0663A"/><circle cx="13" cy="2" r="3" fill="#A0663A"/>' +
       '<circle cx="8" cy="16" r="9" fill="#A0663A"/></g>' +
+      tag(kids[1] || kids[0], 610, 222) +
       '<rect x="548" y="264" width="82" height="6" fill="#6B3A22"/>' +
       '<rect x="548" y="212" width="82" height="58" fill="none" stroke="#5B3320" stroke-width="4"/>' +
       '<path d="M470 300 V246 Q500 222 530 246 V300 Z" class="pw" fill="#FFB347"/>' +
@@ -9309,6 +9340,12 @@
         '<rect x="50" y="2" width="9" height="7" fill="#FFC861"/>' +
         '<circle cx="6" cy="18" r="3" fill="#222"/><circle cx="16" cy="18" r="3" fill="#222"/><circle cx="30" cy="18" r="3" fill="#222"/>' +
         '<circle cx="40" cy="18" r="3" fill="#222"/><circle cx="55" cy="18" r="4" fill="#222"/><circle cx="68" cy="18" r="4" fill="#222"/></g></g>' +
+      /* now and then two elves have a snowball fight in the front snow */
+      '<g class="p-awake p-snow"><g transform="translate(250,338) scale(1.4)">' + standElf('#2E7D4A') + '</g>' +
+      '<g transform="translate(440,338) scale(-1.4,1.4)">' + standElf('#3B6FB6') + '</g>' +
+      '<circle class="p-ball" cx="0" cy="0" r="5" fill="#F4F8FC"/><circle class="p-ball p-ball2" cx="0" cy="0" r="5" fill="#F4F8FC"/></g>' +
+      /* on the hour the sleigh does a lap over the workshop */
+      '<g class="p-awake p-lap"><g class="p-lap-s">' + lapSleigh + '</g></g>' +
       /* sleigh and its growing pile */
       '<g transform="translate(720,0)">' +
         '<g transform="translate(18,240)">' + gifts + '</g>' +
@@ -9355,6 +9392,14 @@
       '</svg>';
   }
 
+  /* "The sleigh leaves in 11 days, 6 hours" / "in 3 h 20 min" */
+  function sleighLeaves(ms) {
+    var m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+    if (d >= 1) return 'The sleigh leaves in ' + d + (d === 1 ? ' day' : ' days') + (h ? ', ' + h + (h === 1 ? ' hour' : ' hours') : '');
+    if (m >= 60) return 'The sleigh leaves in ' + h + ' h ' + (m % 60) + ' min';
+    return m > 0 ? 'The sleigh leaves in ' + m + ' min' : 'The sleigh is leaving now';
+  }
+
   function santaHtml(p) {
     if (p.act === 'workshop') {
       var dec1 = Date.UTC(p.d.getUTCFullYear(), 11, 1) - SANTA_HOME * 3600000;
@@ -9367,7 +9412,8 @@
         : 'At the North Pole, ' + santaNews(day + SANTA.line) + '.';
       line = line.charAt(0).toUpperCase() + line.slice(1);
       return poleScene(done, false) +
-        '<div class="santa-cap"><p>' + esc(line) + '</p><span>The toys are ' + pct + '% made</span></div>';
+        '<div class="santa-cap"><p>' + esc(line) + '</p><span>The toys are ' + pct + '% made \u00b7 ' +
+        esc(sleighLeaves(eve - santaNow())) + '</span></div>';
     }
     if (p.act === 'flight') {
       var at = p.at, here = SANTA_STOPS[0], i;
@@ -9408,6 +9454,15 @@
     if (p.act === 'workshop') SANTA.line = Math.floor(santaNow() / 600000);   // new news every 10 min
     var html = santaHtml(p);
     if (html !== SANTA.key) { host.innerHTML = html; SANTA.key = html; }
+    /* on the hour (Brisbane time), the workshop sleigh does a 20 s lap */
+    var bris = new Date(santaNow() + SANTA_HOME * 3600000);
+    var hourKey = bris.toISOString().slice(0, 13);
+    if (p.act !== 'flight' && bris.getUTCMinutes() === 0 && SANTA.lapHour !== hourKey) {
+      SANTA.lapHour = hourKey;
+      host.classList.add('is-lap');
+      clearTimeout(SANTA.lapTimer);
+      SANTA.lapTimer = setTimeout(function () { host.classList.remove('is-lap'); }, 21000);
+    }
     /* the fly-by: every ~4 minutes, every 90 s on Christmas Eve night */
     var every = p.act === 'flight' ? 90000 : 240000;
     if (fly && Date.now() - SANTA.flyAt > every && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -10712,7 +10767,8 @@
             { name: 'Family', person: 'family', kind: 'calendar' },
             { name: 'Holidays', person: null, kind: 'holiday' }
           ],
-          ha_tiles: []
+          ha_tiles: [],
+          santa_kids: ['Ivy', 'Sam']
         }
       };
       if (!M) { D.status = res; mockInit(); }

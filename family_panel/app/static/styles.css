@@ -7040,6 +7040,13 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
   .p-bulb { animation: bulb 1.8s steps(1) infinite; }
   .p-reach { transform-origin: -4px -17px; animation: reach 2.2s ease-in-out infinite alternate; }
   .p-tray { transform-origin: 496px 276px; animation: tray 3.5s ease-in-out infinite; }
+  .p-tag { animation: tag-swing 3s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0; }
+  .p-snow { animation: snow-show 150s linear infinite; }
+  .p-ball { animation: ball 3s ease-in-out infinite; }
+  .p-ball2 { animation-name: ball-back; animation-delay: 1.5s; }
+  .p-throw { transform-origin: 5px -17px; animation: throw 1.5s ease-in-out infinite; }
+  .sv-santa.is-lap .p-lap { display: block; }
+  .sv-santa.is-lap .p-lap-s { animation: lap 20s ease-in-out 1 forwards; }
   .p-feed { transform-origin: -6px -16px; animation: feed 3s ease-in-out infinite; }
   .p-eat { animation: eat 4s ease-in-out infinite; }
   .p-train { animation: train 26s linear infinite; }
@@ -7054,6 +7061,31 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
   50%, 100% { transform: translate(745px, 0); opacity: 0; }
 }
 @keyframes elf-hammer { from { transform: rotate(-40deg); } to { transform: rotate(10deg); } }
+/* the snowball fight: on for ~20 s of every 2.5 minutes */
+.p-snow, .p-lap { display: none; }
+@media (prefers-reduced-motion: no-preference) { .p-snow { display: block; } }
+@keyframes snow-show { 0%, 86% { opacity: 0; } 87%, 99% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ball {
+  0% { transform: translate(262px, 310px); opacity: 1; }
+  50% { transform: translate(345px, 268px); }
+  100% { transform: translate(428px, 312px); opacity: 0; }
+}
+@keyframes ball-back {
+  0% { transform: translate(428px, 310px); opacity: 1; }
+  50% { transform: translate(345px, 274px); }
+  100% { transform: translate(262px, 312px); opacity: 0; }
+}
+@keyframes throw { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-70deg); } 80% { transform: rotate(30deg); } }
+@keyframes tag-swing { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+/* the hourly lap: in from the right, a swoop low over the roof, up and away left */
+@keyframes lap {
+  0%   { transform: translate(1080px, 40px) scale(0.8); }
+  25%  { transform: translate(780px, 70px) scale(0.9); }
+  45%  { transform: translate(600px, 30px) scale(1); }
+  60%  { transform: translate(430px, 80px) scale(1); }
+  80%  { transform: translate(200px, 20px) scale(0.9); }
+  100% { transform: translate(-300px, 50px) scale(0.8); }
+}
 @keyframes paint { from { transform: rotate(-10deg); } to { transform: rotate(14deg); } }
 @keyframes nose { from { opacity: 0.15; } to { opacity: 0.6; } }
 @keyframes bulb { 0% { opacity: 1; } 50% { opacity: 0.3; } }

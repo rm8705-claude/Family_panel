@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import db
 from config import BASE_DIR, load_config, env
 
-APP_VERSION = "0.81.0"
+APP_VERSION = "0.82.0"
 
 CONFIG = load_config()
 db.init_db(CONFIG)
@@ -128,6 +128,8 @@ def api_status():
             ],
             "assist": _assist_available(),
             "pin_required": pin_required(),
+            # first names for the Santa scene's gift tags (add-on option)
+            "santa_kids": [n.strip() for n in str(CONFIG.get("santa_kids") or "").split(",") if n.strip()],
         },
     })
 
