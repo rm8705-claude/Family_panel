@@ -61,10 +61,12 @@ def test_radar_picks_the_nearest_and_places_home():
     assert radar.pick({"bom_radar": "idr503"}, HOME)[0] == "IDR503"
 
 
-def png(dots):
+def png(dots, colour=(0, 150, 144, 255), blob=4):
     im = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
     for x, y in dots:
-        im.putpixel((x, y), (0, 120, 255, 255))
+        for i in range(blob):
+            for j in range(blob):
+                im.putpixel((x + i, y + j), colour)
     b = io.BytesIO()
     im.save(b, "PNG")
     return b.getvalue()
@@ -73,6 +75,16 @@ def png(dots):
 def test_rain_near_home_only_counts_close_rain():
     assert radar.rain_near(png([(256 + 30, 256)]), 0.5, 0.5)          # 15 km away
     assert not radar.rain_near(png([(256 + 120, 256)]), 0.5, 0.5)     # 60 km away
+
+
+def test_clutter_and_trace_returns_arent_rain_coming():
+    # a lone speck by the dish (ground clutter)
+    assert not radar.rain_near(png([(256 + 10, 256)], blob=2), 0.5, 0.5)
+    # a patch of BOM's faintest blues: mist and virga, not rain
+    for faint in ((245, 245, 255, 255), (180, 180, 255, 255)):
+        assert not radar.rain_near(png([(256 + 10, 256)], faint, blob=8), 0.5, 0.5)
+    # drizzle in the model isn't "raining now"
+    assert 53 not in radar.WET_CODES and 63 in radar.WET_CODES
 
 
 def test_radar_image_names_are_checked():

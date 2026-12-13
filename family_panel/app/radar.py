@@ -35,6 +35,7 @@ LAYERS = ("background", "topography", "locations", "range")
 FRAMES = 7                       # about an hour at the usual 10-minute beat
 SPAN_KM = 256.0                  # a "…3" product is 128 km each way
 RAIN_NEAR_KM = 25.0
+RAIN_MIN_PX = 12                 # ~3 km2 of real rain, not a speck
 CACHE_KEY = "radar:latest"
 NAME_RE = re.compile(r"^IDR\d{2,3}\.(T\.\d{12}|background|topography|locations|range)\.png$")
 
@@ -52,8 +53,9 @@ RADARS = {
     "IDR193": ("Cairns", -16.817, 145.683),
 }
 
-# Open-Meteo / WMO codes that mean it's actually wet right now
-WET_CODES = set(range(51, 68)) | set(range(80, 83)) | {95, 96, 99}
+# Open-Meteo / WMO codes that mean it's actually wet right now. Drizzle
+# (51-57) is left out: the model hands it out on any humid morning.
+WET_CODES = set(range(61, 68)) | set(range(80, 83)) | {95, 96, 99}
 
 
 def store_dir() -> str:
@@ -87,18 +89,32 @@ def home_px(home: dict, rlat: float, rlon: float) -> tuple[float, float]:
     return 0.5 + dx / SPAN_KM, 0.5 - dy / SPAN_KM
 
 
-def rain_near(png: bytes, fx: float, fy: float, km: float = RAIN_NEAR_KM) -> bool:
-    """Any rain-coloured pixel within `km` of the house on this frame?"""
+def _is_rain(px) -> bool:
+    """A real rain colour: not see-through, and not BOM's two faintest
+    blues (245,245,255 / 180,180,255), which are mostly clutter, virga and
+    mist rather than anything that reaches the ground."""
+    r, g, b, a = px
+    return a > 0 and not (r >= 170 and g >= 170 and b >= 230)
+
+
+def rain_near(png: bytes, fx: float, fy: float, km: float = RAIN_NEAR_KM,
+              min_px: int = RAIN_MIN_PX) -> bool:
+    """Real rain within `km` of the house on this frame: at least `min_px`
+    rain-coloured pixels (a pixel is ~0.5 km), so a speck of ground clutter
+    near the dish doesn't count as weather."""
     from PIL import Image
     im = Image.open(io.BytesIO(png)).convert("RGBA")
     w, h = im.size
     cx, cy = fx * w, fy * h
     r = km / SPAN_KM * w
     px = im.load()
+    n = 0
     for y in range(max(0, int(cy - r)), min(h, int(cy + r) + 1)):
         for x in range(max(0, int(cx - r)), min(w, int(cx + r) + 1)):
-            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r and px[x, y][3] > 0:
-                return True
+            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r and _is_rain(px[x, y]):
+                n += 1
+                if n >= min_px:
+                    return True
     return False
 
 

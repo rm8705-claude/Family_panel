@@ -6689,6 +6689,11 @@ html[data-look="studio"] .sv-rainchip { top: 17.5rem; left: 4rem; }
 @media (max-height: 640px) {
   html[data-look="studio"] .sv-rainchip { top: 12.75rem; left: 2.5rem; }
 }
+/* the "sleeps till Christmas" chip sits under the date too: rain goes below it */
+html[data-skin="christmas"] .saver:has(.sv-xmas:not([hidden])) .sv-rainchip { top: 21rem; }
+@media (max-height: 640px) {
+  html[data-skin="christmas"] .saver:has(.sv-xmas:not([hidden])) .sv-rainchip { top: 15.75rem; }
+}
 
 /* ---- studio energy panel flow (app.js hubFlow) ---- */
 .hf { display: block; width: 100%; height: auto; color: var(--ink-3); }
