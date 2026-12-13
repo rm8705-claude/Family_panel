@@ -6980,33 +6980,33 @@ html[data-skin="christmas"] .sv-sparkle {
 html[data-skin="christmas"] .saver.is-night::before,
 html[data-skin="christmas"] .saver.is-night::after { display: none; }
 
-/* ---- Santa on the Christmas screensaver (app.js paintSanta) ---- */
+/* ---- Santa on the Christmas screensaver (app.js paintSanta) ----
+   A picture, not a widget: no card, no border. It fills the empty middle
+   of the saver (below the clock and its chips, above the power numbers,
+   left of the right-hand column) and gives way to a due trip's map. */
 .sv-santa, .sv-sleigh { display: none; }
 html[data-skin="christmas"] .sv-santa:not([hidden]) {
-  display: block; position: absolute; z-index: 2; top: 4.5rem; left: 50%;
-  width: min(33rem, 38vw); transform: translateX(-50%); translate: var(--dx, 0) var(--dy, 0);
-  padding: 1.25rem 1.375rem 1.375rem; border-radius: 1.5rem;
-  background: rgba(10, 26, 18, 0.78); border: 1px solid rgba(247, 215, 116, 0.22);
-  color: #FFFFFF; font-family: var(--sans);
+  display: flex; flex-direction: column; justify-content: flex-end; position: absolute; z-index: 1;
+  top: 34vh; bottom: 25vh; left: 2.5vw; right: 31vw; translate: var(--dx, 0) var(--dy, 0);
+  pointer-events: none;
 }
-.saver.is-night .sv-santa { opacity: 0.75; }
-.santa-k { font-size: 0.95rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #F7D774; margin-bottom: 0.625rem; }
-.santa-head { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin-bottom: 0.75rem; }
-.santa-line { font-size: 1.2rem; line-height: 1.35; color: rgba(255, 255, 255, 0.82); margin-top: 0.625rem; }
-.santa-sub { display: flex; justify-content: space-between; margin-top: 0.5rem; font-size: 1.1rem; color: rgba(255, 255, 255, 0.6); }
-.santa-sub .mono { color: #FFFFFF; font-weight: 600; }
-.santa-svg { display: block; width: 100%; height: auto; border-radius: 0.625rem; }
-.santa-bar { height: 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.12); margin-top: 0.75rem; overflow: hidden; }
-.santa-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #C8202B, #F7D774); }
-.santa-route { position: relative; height: 3.75rem; margin: 0.25rem 0.5rem 0; }
-.santa-route::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed rgba(255, 255, 255, 0.22); }
-.santa-route i { position: absolute; top: 50%; width: 0.4375rem; height: 0.4375rem; margin: -0.21875rem 0 0 -0.21875rem; border-radius: 50%; background: rgba(255, 255, 255, 0.3); }
-.santa-route i.is-done { background: #F7D774; }
-.santa-route i.is-home { width: 0.75rem; height: 0.75rem; margin: -0.375rem 0 0 -0.375rem; background: #E5484D; box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.3); }
-.santa-route b { position: absolute; top: 0.25rem; width: 7.5rem; transform: translateX(-12%); }
-.santa-route b svg { display: block; width: 100%; height: auto; }
-.santa-zzz { font-size: 2.25rem; font-weight: 700; color: #F7D774; height: 3.25rem; }
-.santa-zzz span { display: inline-block; margin-right: 0.25rem; }
+.pole { display: block; flex: 1 1 auto; min-height: 0; width: 100%;
+  /* fade every edge into the saver so it reads as part of the night, not a pasted box */
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%), linear-gradient(to bottom, #000 80%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%), linear-gradient(to bottom, #000 80%, transparent 100%);
+  mask-composite: intersect; }
+.santa-cap { flex: none; padding: 0.6vh 0 0 1vw; color: #FFFFFF; }
+.santa-cap p { margin: 0; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: clamp(16px, 1.95vw, 30px); line-height: 1.2; }
+.santa-cap span { display: block; margin-top: 0.3em; font-size: clamp(12px, 1.2vw, 17px); color: rgba(255, 255, 255, 0.62); }
+.saver.is-night .sv-santa { opacity: 0.8; }
+.p-smoke circle { fill: #C3D1DF; opacity: 0.14; }
+.pole.is-asleep .pw { fill: #4A3A22; }
+.pole.is-asleep .pw-spill, .pole.is-asleep .pe { display: none; }
+.pole.is-asleep .p-smoke circle { opacity: 0.08; }
+.pe { transform: translate(540px, 0); opacity: 0; }
+@media (max-height: 640px) {
+  html[data-skin="christmas"] .sv-santa:not([hidden]) { top: 37vh; bottom: 27vh; right: 35vw; }
+}
 
 /* the fly-by across the top, right to left, under the lights */
 html[data-skin="christmas"] .sv-sleigh {
@@ -7024,23 +7024,38 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sw-elf .elf-arm { transform-origin: 6px 66px; animation: elf-hammer 0.7s ease-in-out infinite alternate; }
-  .sw-elf2 .elf-arm { animation-delay: 0.35s; }
-  .sw-belt .sw-gift { animation: belt 7s linear infinite; }
-  .santa-route b { animation: sleigh-bob 2.4s ease-in-out infinite alternate; }
-  .santa-zzz span { animation: zzz 3s ease-in-out infinite; }
-  .santa-zzz span:nth-child(2) { animation-delay: 0.5s; }
-  .santa-zzz span:nth-child(3) { animation-delay: 1s; }
+  .pe { animation: elf-walk 9.6s linear infinite; }
+  .pe-bob { animation: elf-bob 0.45s ease-in-out infinite alternate; }
+  .p-aur { animation: aurora 14s ease-in-out infinite alternate; }
+  .p-aur2 { animation-duration: 19s; }
+  .p-smoke circle { animation: smoke 6s ease-out infinite; }
+  .p-smoke circle:nth-child(2) { animation-delay: -2s; }
+  .p-smoke circle:nth-child(3) { animation-delay: -4s; }
+  .p-deer { transform-origin: 60px 300px; animation: deer 5s ease-in-out infinite; }
+  .pw { animation: flicker 3.2s ease-in-out infinite alternate; }
+  .p-hammer { transform-origin: 6px 254px; animation: elf-hammer 0.6s ease-in-out infinite alternate; }
+  .p-list { transform-origin: 427px 240px; animation: list-read 7s ease-in-out infinite; }
+  .p-feed { transform-origin: -6px -16px; animation: feed 3s ease-in-out infinite; }
+  .p-eat { animation: eat 4s ease-in-out infinite; }
+  .p-train { animation: train 26s linear infinite; }
+  .eve-bob { animation: eve-bob 2.6s ease-in-out infinite alternate; }
 }
-@keyframes elf-hammer { from { transform: rotate(-35deg); } to { transform: rotate(15deg); } }
-@keyframes belt { from { transform: translate(-20px, 72px); } to { transform: translate(310px, 72px); } }
-@keyframes sleigh-bob { from { margin-top: -3px; } to { margin-top: 3px; } }
-@keyframes zzz { 0%, 100% { opacity: 0.25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-6px); } }
-
-@media (max-height: 640px) {
-  html[data-skin="christmas"] .sv-santa:not([hidden]) { top: 2.75rem; width: min(27rem, 38vw); padding: 0.875rem 1rem 1rem; }
-  .santa-head { font-size: 1.4rem; margin-bottom: 0.5rem; }
-  .santa-k { margin-bottom: 0.4rem; }
-  .santa-sub { font-size: 0.95rem; }
-  .santa-line { font-size: 1rem; margin-top: 0.5rem; }
+@media (prefers-reduced-motion: reduce) { .pe { opacity: 1; } }
+/* door (x 500) to sleigh (x 740), and back empty-handed out of sight */
+@keyframes elf-walk {
+  0% { transform: translate(505px, 0); opacity: 0; }
+  6% { opacity: 1; }
+  44% { transform: translate(735px, 0); opacity: 1; }
+  50%, 100% { transform: translate(745px, 0); opacity: 0; }
 }
+@keyframes elf-hammer { from { transform: rotate(-40deg); } to { transform: rotate(10deg); } }
+@keyframes list-read { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.35); } }
+@keyframes feed { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-12deg); } }
+@keyframes eat { 0%, 100% { transform: translate(196px, 0); } 50% { transform: translate(196px, 3px); } }
+@keyframes train { from { transform: translateX(-90px); } to { transform: translateX(1010px); } }
+@keyframes elf-bob { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
+@keyframes aurora { from { transform: translateX(-30px); opacity: 0.25; } to { transform: translateX(30px); opacity: 0.55; } }
+@keyframes smoke { from { transform: translateY(10px); opacity: 0; } 30% { opacity: 0.22; } to { transform: translate(14px, -40px); opacity: 0; } }
+@keyframes deer { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-4deg); } 90% { transform: rotate(1deg); } }
+@keyframes flicker { from { opacity: 1; } 60% { opacity: 0.88; } to { opacity: 0.97; } }
+@keyframes eve-bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }

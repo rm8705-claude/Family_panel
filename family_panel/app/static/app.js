@@ -9135,53 +9135,17 @@
   }
 
   var ELF_NEWS = [
-    'The elves are painting rocking horses',
+    'the elves are painting rocking horses',
     'Mrs Claus is baking gingerbread for the workers',
     'Rudolph is doing practice laps round the Pole',
-    'The elves are checking the Nice list. Twice.',
-    'Bikes are being test-ridden down the hallway',
-    'Wrapping paper is running low. More is coming.',
-    'The reindeer are on extra carrots this week',
-    'Teddy bears are getting their stitches checked',
+    'the elves are checking the Nice list. Twice.',
+    'the bikes are being test-ridden down the hallway',
+    'wrapping paper is running low, so more is on the way',
+    'the reindeer are on extra carrots this week',
+    'the teddy bears are getting their stitches checked',
     'Santa is reading letters by the fire',
-    'The toy trains are running laps of the workshop'
+    'the toy trains are doing laps of the workshop'
   ];
-
-  function elfSvg() {
-    var elf = function (x, flip, cls) {
-      return '<g class="' + cls + '" transform="translate(' + x + ',0)' + (flip ? ' scale(-1,1)' : '') + '">' +
-        '<rect x="-9" y="62" width="18" height="24" rx="6" fill="#2F8F4E"/>' +
-        '<rect x="-9" y="74" width="18" height="3" fill="#7A4A1E"/>' +
-        '<circle cx="0" cy="54" r="9" fill="#F4C9A0"/>' +
-        '<path d="M-10 50 L0 30 L13 44 L10 50 Z" fill="#D7263D"/>' +
-        '<circle cx="13" cy="44" r="3" fill="#FFFFFF"/>' +
-        '<rect x="-10" y="48" width="20" height="4" rx="2" fill="#FFFFFF"/>' +
-        '<circle cx="-3" cy="55" r="1.3" fill="#3A2416"/><circle cx="3" cy="55" r="1.3" fill="#3A2416"/>' +
-        '<g class="elf-arm"><rect x="6" y="64" width="16" height="4" rx="2" fill="#2F8F4E"/>' +
-        '<rect x="20" y="58" width="3" height="14" rx="1" fill="#8B5A2B"/><rect x="16" y="56" width="11" height="6" rx="1.5" fill="#9AA0A6"/></g>' +
-        '</g>';
-    };
-    var gift = function (x, c, r) {
-      return '<g class="sw-gift" style="animation-delay:' + x + 's"><rect x="0" y="0" width="16" height="14" rx="2" fill="' + c + '"/>' +
-        '<rect x="7" y="0" width="2.5" height="14" fill="' + r + '"/><rect x="0" y="5.5" width="16" height="2.5" fill="' + r + '"/></g>';
-    };
-    return '<svg class="santa-svg" viewBox="0 0 300 110" aria-hidden="true">' +
-      '<rect x="0" y="0" width="300" height="110" rx="10" fill="#3B1F14"/>' +
-      '<rect x="0" y="0" width="300" height="86" rx="10" fill="#5A2E1C"/>' +
-      '<rect x="22" y="14" width="44" height="34" rx="4" fill="#173A5E"/>' +
-      '<path d="M44 14v34M22 31h44" stroke="#5A2E1C" stroke-width="3"/>' +
-      '<circle cx="32" cy="22" r="1.4" fill="#FFF"/><circle cx="55" cy="38" r="1.2" fill="#FFF"/><circle cx="50" cy="20" r="1" fill="#FFF"/>' +
-      '<path d="M82 10 q40 14 80 0 q40 14 80 0 q20 7 48 2" fill="none" stroke="#2D6B3A" stroke-width="5"/>' +
-      '<circle cx="122" cy="16" r="3" fill="#F7D774"/><circle cx="202" cy="16" r="3" fill="#E5484D"/><circle cx="262" cy="10" r="3" fill="#F7D774"/>' +
-      '<rect x="0" y="86" width="300" height="8" fill="#2A140C"/>' +
-      '<g class="sw-belt">' + gift(0, '#E5484D', '#F7D774') + gift(-1.75, '#3B82F6', '#FFFFFF') +
-        gift(-3.5, '#F7D774', '#D7263D') + gift(-5.25, '#2FA84F', '#E5484D') + '</g>' +
-      '<rect x="96" y="80" width="64" height="6" rx="2" fill="#8B5A2B"/>' +
-      elf(110, false, 'sw-elf') + elf(232, true, 'sw-elf sw-elf2') +
-      '<g transform="translate(176,62)"><rect x="0" y="6" width="22" height="18" rx="3" fill="#C8202B"/>' +
-      '<circle cx="5" cy="26" r="4" fill="#222"/><circle cx="17" cy="26" r="4" fill="#222"/><rect x="4" y="0" width="10" height="8" rx="2" fill="#C8202B"/></g>' +
-      '</svg>';
-  }
 
   function sleighSvg() {
     var deer = function (x) {
@@ -9203,6 +9167,158 @@
 
   function fmtBig(n) { return Math.round(n).toLocaleString('en-AU'); }
 
+  /* One wide picture that fills the empty middle of the saver. Drawn flat
+     in a small palette: night sky, aurora, pines, the workshop with its
+     windows lit, elves carrying presents out to the sleigh. `pile` (0-1)
+     is how full the sleigh is; `asleep` puts the lights out. */
+  function poleScene(pile, asleep) {
+    var pine = function (x, s, c) {
+      return '<g transform="translate(' + x + ',300) scale(' + s + ')">' +
+        '<path d="M0 -120 L-34 -60 H-18 L-44 -16 H-24 L-52 28 H52 L24 -16 H44 L18 -60 H34 Z" fill="' + (c || '#173324') + '"/>' +
+        '<path d="M0 -120 L-12 -98 L0 -102 L12 -98 Z M-18 -60 L-8 -64 L0 -58 L8 -64 L18 -60 L10 -74 L-10 -74 Z" fill="#AFC0D2" opacity=".75"/>' +
+        '<rect x="-6" y="28" width="12" height="16" fill="#2A1A10"/></g>';
+    };
+    var elf = function (cls, delay, c) {
+      return '<g class="pe ' + cls + '" style="animation-delay:' + delay + 's"><g transform="scale(1.6)">' +
+        '<g class="pe-bob"><path d="M-7 -30 L0 -52 L9 -36 Z" fill="#C8202B"/><circle cx="9" cy="-36" r="2.6" fill="#F2F2F2"/>' +
+        '<circle cx="0" cy="-26" r="6" fill="#E9BE97"/>' +
+        '<path d="M-7 -20 h14 l3 16 h-20 z" fill="#2E7D4A"/>' +
+        '<rect x="-14" y="-24" width="14" height="12" fill="' + c + '"/><rect x="-8" y="-24" width="2.5" height="12" fill="#F3D37A"/></g>' +
+        '<path class="pe-legs" d="M-4 -4 v6 M4 -4 v6" stroke="#2A1A10" stroke-width="3" stroke-linecap="round"/></g></g>';
+    };
+    var gifts = '';
+    var pal = ['#C8202B', '#2E7D4A', '#3B6FB6', '#E0B341', '#8E3B9C', '#E5484D'];
+    var n = asleep ? 14 : Math.round(3 + 11 * pile);
+    var spots = [[0, 0], [22, 0], [44, 0], [66, 0], [11, -18], [33, -18], [55, -18], [22, -36], [44, -36],
+      [-4, -14], [74, -14], [33, -54], [8, -50], [58, -52]];
+    for (var i = 0; i < n; i++) {
+      gifts += '<g transform="translate(' + spots[i][0] + ',' + spots[i][1] + ')"><rect width="20" height="18" fill="' + pal[i % 6] + '"/>' +
+        '<rect x="8.5" width="3" height="18" fill="#F3D37A" opacity=".85"/></g>';
+    }
+    var win = function (x, y, w, h) {
+      return '<rect class="pw" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#FFC861"/>' +
+        '<path d="M' + (x + w / 2) + ' ' + y + 'v' + h + 'M' + x + ' ' + (y + h / 2) + 'h' + w + '" stroke="#5B3320" stroke-width="3"/>';
+    };
+    return '<svg class="pole' + (asleep ? ' is-asleep' : '') + '" viewBox="0 0 1000 350" preserveAspectRatio="xMidYMax meet" aria-hidden="true">' +
+      '<defs><linearGradient id="pAur" x1="0" x2="1"><stop offset="0" stop-color="#3DDC97" stop-opacity="0"/>' +
+      '<stop offset=".5" stop-color="#3DDC97" stop-opacity=".55"/><stop offset="1" stop-color="#7BD3F7" stop-opacity="0"/></linearGradient>' +
+      '<filter id="pBlur"><feGaussianBlur stdDeviation="4"/></filter><radialGradient id="pGlow"><stop offset="0" stop-color="#FFC861" stop-opacity=".55"/><stop offset="1" stop-color="#FFC861" stop-opacity="0"/></radialGradient></defs>' +
+      '<path class="p-aur" d="M60 70 C250 10 420 110 600 50 S880 20 980 80" stroke="url(#pAur)" stroke-width="34" fill="none" opacity=".45"/>' +
+      '<path class="p-aur p-aur2" d="M120 110 C300 60 480 140 680 90 S900 70 960 120" stroke="url(#pAur)" stroke-width="18" fill="none" opacity=".3"/>' +
+      '<path d="M0 300 C140 270 260 286 400 282 S700 268 820 280 S960 292 1000 286 V350 H0 Z" fill="#8FA2B7"/>' +
+      '<path d="M0 318 C200 300 380 322 560 310 S860 300 1000 316 V350 H0 Z" fill="#A9B9CA"/>' +
+      pine(40, 1.15) + pine(105, 0.8, '#1C3B2A') + pine(950, 1.2) + pine(890, 0.85, '#1C3B2A') +
+      /* stable and reindeer */
+      '<g transform="translate(150,0)"><path d="M0 300 V236 L60 206 L120 236 V300 Z" fill="#4A2A1A"/>' +
+      '<path d="M-8 240 L60 200 L128 240" stroke="#AFC0D2" stroke-width="8" fill="none" stroke-linecap="round"/>' +
+      '<rect x="36" y="250" width="48" height="50" fill="#1A0F09"/>' +
+      '<g class="p-deer"><path d="M44 300 v-18 q0 -10 12 -10 h14 l6 -14 l6 2 l-4 16 v26 h-6 v-14 h-18 v14 z" fill="#B07B4E"/>' +
+      '<path d="M78 258 l-4 -10 M78 258 l6 -9 M75 251 l-5 -2 M82 252 l4 -4" stroke="#E8CFA8" stroke-width="2.4" fill="none"/>' +
+      '<circle cx="84" cy="262" r="3" fill="#FF3B30"/></g></g>' +
+      '<g class="p-eat" transform="translate(196,0)"><path d="M0 300 v-18 q0 -10 12 -10 h14 l8 10 l4 2 v4 l-6 0 l-6 -6 v18 h-6 v-12 h-14 v12 z" fill="#9C6B3F"/>' +
+      '<path d="M32 280 l2 -10 M32 280 l7 -7" stroke="#E8CFA8" stroke-width="2" fill="none"/></g>' +
+      '<path d="M222 300 v-12 h30 v12 z" fill="#5B3A22"/><path d="M224 290 q6 -8 12 -2 q6 -8 14 0" stroke="#D9B44A" stroke-width="3" fill="none"/>' +
+      '<rect x="112" y="282" width="30" height="18" rx="2" fill="#D9B44A"/><path d="M112 291 h30" stroke="#B8922E" stroke-width="2"/>' +
+      '<g transform="translate(268,300) scale(1.6)"><path d="M-7 -20 h14 l3 16 h-20 z" fill="#2E7D4A"/>' +
+      '<circle cx="0" cy="-26" r="6" fill="#E9BE97"/><path d="M-8 -30 L0 -52 L9 -36 Z" fill="#C8202B" transform="scale(-1,1)"/>' +
+      '<g class="p-feed"><path d="M-6 -16 l-12 -4" stroke="#2E7D4A" stroke-width="4" stroke-linecap="round"/>' +
+      '<path d="M-18 -21 l-9 -2 l8 5 z" fill="#F08A24"/><path d="M-18 -21 l3 -4 M-17 -20 l4 -2" stroke="#3E9B4F" stroke-width="1.4"/></g>' +
+      '<path d="M-4 -4 v6 M4 -4 v6" stroke="#2A1A10" stroke-width="3" stroke-linecap="round"/></g>' +
+      '<path d="M140 300 h70 M140 288 h70 M262 300 h38 M262 288 h38" stroke="#6B4A33" stroke-width="3"/>' +
+      '<path d="M146 300 v-22 M200 300 v-22 M254 300 v-22 M296 300 v-22" stroke="#6B4A33" stroke-width="4"/>' +
+      /* the workshop */
+      '<ellipse cx="500" cy="300" rx="230" ry="26" fill="url(#pGlow)" class="pw-spill"/>' +
+      '<rect x="574" y="120" width="26" height="70" fill="#4A2A1A"/>' +
+      '<g class="p-smoke" filter="url(#pBlur)"><circle cx="587" cy="106" r="9"/><circle cx="592" cy="88" r="12"/><circle cx="584" cy="66" r="15"/></g>' +
+      '<path d="M360 300 V196 H640 V300 Z" fill="#7A4128"/>' +
+      '<path d="M360 220 H640 M360 244 H640 M360 268 H640" stroke="#6A3722" stroke-width="2"/>' +
+      '<path d="M340 200 L500 128 L660 200 Z" fill="#3A2418"/>' +
+      '<path d="M334 202 L500 124 L666 202" stroke="#C3D1DF" stroke-width="12" fill="none" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<rect x="430" y="168" width="140" height="26" rx="3" fill="#2A1A10"/>' +
+      '<text x="500" y="186" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F3D37A" letter-spacing="1">SANTA’S WORKSHOP</text>' +
+      /* left window: Santa at his desk, checking the list */
+      '<rect class="pw" x="370" y="212" width="82" height="58" fill="#FFC861"/>' +
+      '<g class="p-santa"><circle cx="404" cy="262" r="17" fill="#B3192A"/>' +
+      '<circle cx="404" cy="236" r="9" fill="#E9BE97"/><path d="M394 239 q10 16 20 0 z" fill="#F4F4F4"/>' +
+      '<path d="M394 231 L408 216 L416 230 Z" fill="#B3192A"/><circle cx="417" cy="230" r="3" fill="#F4F4F4"/>' +
+      '<rect x="394" y="230" width="20" height="4" rx="2" fill="#F4F4F4"/>' +
+      '<g class="p-list"><rect x="420" y="240" width="14" height="30" fill="#FBF6E8"/>' +
+      '<path d="M422 246h10M422 251h8M422 256h10M422 261h7" stroke="#B9A98A" stroke-width="1.2"/></g></g>' +
+      '<rect x="370" y="264" width="82" height="6" fill="#6B3A22"/>' +
+      '<rect x="370" y="212" width="82" height="58" fill="none" stroke="#5B3320" stroke-width="4"/>' +
+      /* right window: an elf at the bench, hammering a toy */
+      '<rect class="pw" x="548" y="212" width="82" height="58" fill="#FFC861"/>' +
+      '<g transform="translate(574,0)"><path d="M-8 270 v-16 h16 v16 z" fill="#2E7D4A"/>' +
+      '<circle cx="0" cy="246" r="7" fill="#E9BE97"/><path d="M-8 242 L0 226 L10 238 Z" fill="#C8202B"/><circle cx="10" cy="238" r="2.4" fill="#F4F4F4"/>' +
+      '<g class="p-hammer"><rect x="4" y="252" width="16" height="4" rx="2" fill="#2E7D4A"/>' +
+      '<rect x="18" y="242" width="3" height="14" fill="#8B5A2B"/><rect x="14" y="239" width="11" height="6" rx="1.5" fill="#8A9097"/></g></g>' +
+      '<g transform="translate(600,250)"><circle cx="8" cy="8" r="7" fill="#A0663A"/><circle cx="3" cy="2" r="3" fill="#A0663A"/><circle cx="13" cy="2" r="3" fill="#A0663A"/>' +
+      '<circle cx="8" cy="16" r="9" fill="#A0663A"/></g>' +
+      '<rect x="548" y="264" width="82" height="6" fill="#6B3A22"/>' +
+      '<rect x="548" y="212" width="82" height="58" fill="none" stroke="#5B3320" stroke-width="4"/>' +
+      '<path d="M470 300 V246 Q500 222 530 246 V300 Z" class="pw" fill="#FFB347"/>' +
+      '<path d="M454 210 h92" stroke="#2E7D4A" stroke-width="6"/>' +
+      '<circle cx="466" cy="214" r="3" fill="#E5484D"/><circle cx="500" cy="214" r="3" fill="#F3D37A"/><circle cx="534" cy="214" r="3" fill="#3B6FB6"/>' +
+      /* lamp */
+      '<rect x="318" y="236" width="4" height="64" fill="#2A1A10"/><circle cx="320" cy="232" r="7" class="pw" fill="#FFE2A0"/>' +
+      '<circle cx="320" cy="232" r="22" fill="url(#pGlow)" class="pw-spill"/>' +
+      /* elves on the path from the door to the sleigh */
+      '<g transform="translate(0,300)">' +
+        elf('pe-a', 0, '#C8202B') + elf('pe-a', -3.2, '#3B6FB6') + elf('pe-a', -6.4, '#E0B341') + '</g>' +
+      /* a toy train on its loop through the snow */
+      '<path d="M0 334 H1000" stroke="#6E7F92" stroke-width="2" stroke-dasharray="4 6"/>' +
+      '<g class="p-train"><g transform="translate(0,316)">' +
+        '<rect x="0" y="4" width="20" height="12" rx="2" fill="#3B6FB6"/><rect x="24" y="4" width="20" height="12" rx="2" fill="#E0B341"/>' +
+        '<rect x="48" y="0" width="26" height="16" rx="2" fill="#C8202B"/><rect x="62" y="-8" width="6" height="10" fill="#2A1A10"/>' +
+        '<rect x="50" y="2" width="9" height="7" fill="#FFC861"/>' +
+        '<circle cx="6" cy="18" r="3" fill="#222"/><circle cx="16" cy="18" r="3" fill="#222"/><circle cx="30" cy="18" r="3" fill="#222"/>' +
+        '<circle cx="40" cy="18" r="3" fill="#222"/><circle cx="55" cy="18" r="4" fill="#222"/><circle cx="68" cy="18" r="4" fill="#222"/></g></g>' +
+      /* sleigh and its growing pile */
+      '<g transform="translate(720,0)">' +
+        '<g transform="translate(18,240)">' + gifts + '</g>' +
+        '<path d="M0 262 H110 Q132 262 128 240 L140 236 Q144 290 110 290 H10 Q-6 290 0 262 Z" fill="#B3192A"/>' +
+        '<path d="M4 268 H118" stroke="#F3D37A" stroke-width="3"/>' +
+        '<path d="M-8 302 H128 Q146 302 150 288" stroke="#E0B341" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+        '<path d="M20 290 v12 M100 290 v12" stroke="#E0B341" stroke-width="4"/></g>' +
+      '</svg>';
+  }
+
+  /* Christmas Eve: rooftops in silhouette (a Queenslander, a palm, the Hills
+     hoist), the moon, and the sleigh coming in from the east as Santa gets
+     closer, then heading off west once he's been. */
+  function eveScene(toUs) {
+    var x, s, show = true;
+    if (toUs > 0) { var k = Math.min(toUs, 6) / 6; x = 520 + 430 * k; s = 1 - 0.55 * k; }
+    else { x = 520 + toUs * 330; s = 1; show = toUs > -1.8; }
+    var house = function (tx, w, h, win) {
+      return '<g transform="translate(' + tx + ',0)"><path d="M0 330 V' + (330 - h) + ' L' + w / 2 + ' ' + (330 - h - w * 0.32) +
+        ' L' + w + ' ' + (330 - h) + ' V330 Z" fill="#1A2E22"/>' + (win ? '<rect x="' + (w * 0.3) + '" y="' + (330 - h + 14) +
+        '" width="14" height="12" fill="#FFC861" opacity=".8"/>' : '') + '</g>';
+    };
+    var big = sleighSvg().replace('<svg ', '<svg x="0" y="0" width="190" height="40" ');
+    return '<svg class="pole eve" viewBox="0 0 1000 350" preserveAspectRatio="xMidYMax meet" aria-hidden="true">' +
+      '<defs><radialGradient id="eMoon"><stop offset=".55" stop-color="#F4F1E6" stop-opacity=".9"/><stop offset="1" stop-color="#F4F1E6" stop-opacity="0"/></radialGradient></defs>' +
+      '<circle cx="170" cy="80" r="70" fill="url(#eMoon)"/><circle cx="170" cy="80" r="36" fill="#F4F1E6"/>' +
+      '<circle cx="158" cy="72" r="6" fill="#DDD8C8"/><circle cx="182" cy="92" r="4" fill="#DDD8C8"/>' +
+      /* a Queenslander: high-set, wide verandah, tin roof */
+      '<g transform="translate(400,0)"><rect x="0" y="236" width="200" height="64" fill="#1A2E22"/>' +
+      '<path d="M-14 240 L100 186 L214 240 Z" fill="#1A2E22"/>' +
+      '<path d="M0 300 v30 M50 300 v30 M100 300 v30 M150 300 v30 M200 300 v30" stroke="#1A2E22" stroke-width="6"/>' +
+      '<path d="M0 270 h200" stroke="#26402F" stroke-width="2"/>' +
+      '<rect x="40" y="246" width="18" height="18" fill="#FFC861" opacity=".85"/><rect x="142" y="246" width="18" height="18" fill="#FFC861" opacity=".35"/>' +
+      '<rect x="74" y="198" width="14" height="30" fill="#1A2E22"/></g>' +
+      house(80, 130, 54, true) + house(230, 110, 40, false) + house(660, 120, 50, true) + house(820, 150, 44, false) +
+      /* palm and Hills hoist */
+      '<path d="M352 330 q-6 -70 6 -128" stroke="#1A2E22" stroke-width="7" fill="none"/>' +
+      '<path d="M358 202 q-40 -6 -58 18 M358 202 q-30 -26 -60 -20 M358 202 q20 -30 52 -26 M358 202 q36 0 50 26 M358 202 q4 -34 -8 -50" stroke="#1A2E22" stroke-width="6" fill="none" stroke-linecap="round"/>' +
+      '<path d="M640 330 v-56 M610 274 l60 0 M616 280 l48 -12 M616 268 l48 12" stroke="#1A2E22" stroke-width="3"/>' +
+      '<rect x="0" y="328" width="1000" height="22" fill="#1A2E22"/>' +
+      (show ? '<g class="eve-sleigh" transform="translate(' + x.toFixed(0) + ',' + (110 - 30 * s).toFixed(0) + ') scale(' + (1.9 * s).toFixed(2) + ')"><g class="eve-bob">' +
+        '<path d="M190 22 q60 4 110 -6" stroke="#F3D37A" stroke-width="1.2" stroke-dasharray="2 5" fill="none" opacity=".7"/>' +
+        '<g transform="translate(190,0) scale(-1,1)">' + big + '</g></g></g>' : '') +
+      '</svg>';
+  }
+
   function santaHtml(p) {
     if (p.act === 'workshop') {
       var dec1 = Date.UTC(p.d.getUTCFullYear(), 11, 1) - SANTA_HOME * 3600000;
@@ -9211,54 +9327,48 @@
       var pct = Math.min(99, Math.floor(40 + 60 * Math.pow(done, 0.8)));
       var day = p.d.getUTCDate();
       var line = day === 24
-        ? (p.d.getUTCHours() < 12 ? 'The reindeer are being fed and harnessed' : 'Loading the sleigh. Santa leaves at about 8 pm.')
-        : ELF_NEWS[(day + SANTA.line) % ELF_NEWS.length];
-      return '<div class="santa-k">North Pole workshop</div>' + elfSvg() +
-        '<div class="santa-line">' + esc(line) + '</div>' +
-        '<div class="santa-bar"><span style="width:' + pct + '%"></span></div>' +
-        '<div class="santa-sub"><span>Toys made</span><span class="mono">' + pct + '%</span></div>';
+        ? (p.d.getUTCHours() < 12 ? 'The reindeer are being fed and harnessed.' : 'They’re loading the sleigh. Santa leaves at about 8 tonight.')
+        : 'At the North Pole, ' + ELF_NEWS[(day + SANTA.line) % ELF_NEWS.length] + '.';
+      line = line.charAt(0).toUpperCase() + line.slice(1);
+      return poleScene(done, false) +
+        '<div class="santa-cap"><p>' + esc(line) + '</p><span>The toys are ' + pct + '% made</span></div>';
     }
     if (p.act === 'flight') {
       var at = p.at, here = SANTA_STOPS[0], i;
       for (i = 0; i < SANTA_STOPS.length; i++) if (SANTA_STOPS[i][0] >= at - 0.25) here = SANTA_STOPS[i];
-      var toUs = at - SANTA_HOME;                      // hours till he reaches us
-      var head, sub;
+      var toUs = at - SANTA_HOME, head, sub;
       if (toUs > 0.25) {
         var h = Math.floor(toUs), m = Math.round((toUs - h) * 60);
-        head = 'Santa is over ' + here[1];
-        sub = 'He reaches us in about ' + (h ? h + ' h ' : '') + m + ' min. Everyone needs to be asleep!';
+        head = 'Santa is over ' + here[1] + '.';
+        sub = 'About ' + (h ? h + ' h ' : '') + m + ' min from our place. Everyone in bed!';
       } else if (toUs > -0.4) {
-        head = 'Santa is in our street!';
+        head = 'Santa is in our street.';
         sub = 'Shh. Lights off, eyes shut.';
       } else {
-        head = 'He has been! Now over ' + here[1];
-        sub = 'Off to the rest of the world';
+        head = 'He’s been! Santa is over ' + here[1] + ' now.';
+        sub = fmtBig(2.2e9 * Math.max(0, Math.min(1, (14 - at) / 25))) + ' presents delivered so far';
       }
-      var span = 25, frac = Math.max(0, Math.min(1, (14 - at) / span));
-      var presents = 2.2e9 * frac;
-      var dots = SANTA_STOPS.map(function (s) {
-        var x = (14 - s[0]) / span * 100;
-        return '<i class="' + (s[0] === SANTA_HOME ? 'is-home' : '') + (s[0] >= at ? ' is-done' : '') +
-          '" style="left:' + x.toFixed(1) + '%"></i>';
-      }).join('');
-      return '<div class="santa-k">' + (p.d.getUTCDate() === 24 ? 'Christmas Eve · tracking Santa' : 'Tracking Santa') + '</div>' +
-        '<div class="santa-head">' + esc(head) + '</div>' +
-        '<div class="santa-route">' + dots + '<b style="left:' + (frac * 100).toFixed(1) + '%">' + sleighSvg() + '</b></div>' +
-        '<div class="santa-line">' + esc(sub) + '</div>' +
-        '<div class="santa-sub"><span>Presents delivered</span><span class="mono">' + fmtBig(presents) + '</span></div>';
+      return eveScene(toUs) + '<div class="santa-cap"><p>' + esc(head) + '</p><span>' + esc(sub) + '</span></div>';
     }
-    return '<div class="santa-k">North Pole</div>' +
-      '<div class="santa-head">Santa is home, fast asleep</div>' +
-      '<div class="santa-zzz"><span>z</span><span>z</span><span>Z</span></div>' +
-      '<div class="santa-line">Every present delivered. Merry Christmas!</div>';
+    return poleScene(1, true) +
+      '<div class="santa-cap"><p>Santa is home and fast asleep.</p><span>Every present delivered. Merry Christmas.</span></div>';
+  }
+
+  /* Santa steps aside for anything that matters more: a trip that's due
+     (its map and traffic fill the saver) or the radar on screen. */
+  function santaYields() {
+    var rd = byId('svRadar');
+    return !!(dueTrip() || (rd && !rd.hidden));
   }
 
   function paintSanta() {
     var host = byId('svSanta'), fly = byId('svSleigh');
     if (!host) return;
     var p = state.skin === 'christmas' && SV && SV.on ? santaPhase(santaNow()) : null;
-    host.hidden = !p;
-    if (!p) { SANTA.key = ''; return; }
+    var off = !p || santaYields();
+    host.hidden = off;
+    if (fly && off) fly.classList.remove('is-flying');
+    if (off) { SANTA.key = ''; return; }
     if (p.act === 'workshop') SANTA.line = Math.floor(santaNow() / 600000);   // new news every 10 min
     var html = santaHtml(p);
     if (html !== SANTA.key) { host.innerHTML = html; SANTA.key = html; }
@@ -9267,7 +9377,7 @@
     if (fly && Date.now() - SANTA.flyAt > every && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       SANTA.flyAt = Date.now();
       if (!fly.firstChild) fly.innerHTML = sleighSvg();
-      fly.style.top = (3 + Math.random() * 6).toFixed(1) + 'rem';
+      fly.style.top = (3 + Math.random() * 4).toFixed(1) + 'rem';
       fly.classList.remove('is-flying'); void fly.offsetWidth; fly.classList.add('is-flying');
     }
   }
@@ -9282,8 +9392,8 @@
     var xm = byId('svXmas'), xt = xmasText();
     xm.hidden = !xt;
     if (xt && xm.textContent !== xt) xm.textContent = xt;
-    paintSanta();
     svPaintChip();
+    paintSanta();
   }
 
   function svStart() {
@@ -11027,6 +11137,7 @@
     if (path === '/api/trips/next') {
       var lvM = (nowMins() + 12) % 1440, arM = (lvM + 23) % 1440;
       var hm = function (m) { return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60); };
+      if (Q.get('trip') === '0') return { items: [], announce: { enabled: true, speakers: 2 } };
       return { items: [{ id: 'w1', label: 'Work', destination: '1 Example St, Brisbane City', person: null,
         arrive: hm(arM), drive_min: 23, live: true, route: 'M3', usual_min: 20,
         leave_at: hm(lvM), leave_in_min: 12 }],
