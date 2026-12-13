@@ -7128,7 +7128,7 @@ html[data-skin="christmas"] .sv-zoom:not([hidden]) {
 .z-cap { position: relative; padding: 0.6em 5.5em 0.7em 0.9em; color: #FFFFFF; font-family: Georgia, "Times New Roman", serif;
   font-style: italic; font-size: clamp(15px, 1.6vw, 24px); min-height: 1.3em; }
 .z-cap span { display: block; }
-.z-cap span + span { position: absolute; left: 0.9em; top: 0.6em; }
+.z-cap span + span { position: absolute; left: 0.9em; right: 5.5em; top: 0.6em; }
 .z-cap em { position: absolute; right: 0.9em; bottom: 0.75em; font-family: var(--sans); font-style: normal; font-size: 0.6em; color: rgba(255, 255, 255, 0.5); }
 @keyframes z-pop { from { transform: scale(0.6); opacity: 0; transform-origin: 30% 100%; } to { transform: scale(1); opacity: 1; } }
 /* one present at a time: each set is shown for its share of the cycle */
@@ -7182,3 +7182,14 @@ html[data-skin="christmas"] .sv-zoom:not([hidden]) {
 }
 .sv-mapx[hidden] { display: none; }
 .saver.is-night .sv-mapx { opacity: 0.7; }
+
+/* stables close-up */
+.zs-head { animation: zs-idle 3.2s ease-in-out infinite; }
+.zs-h1 { animation-delay: -1.1s; }
+.zs-h2 { animation-delay: -2.2s; }
+.zs-glow { animation: nose 1.2s ease-in-out infinite alternate; }
+.zs-brush { animation: zs-brush 0.6s ease-in-out infinite alternate; }
+.zs-bell { transform-box: view-box; animation: zs-bell 1.2s ease-in-out infinite alternate; }
+@keyframes zs-idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+@keyframes zs-brush { from { transform: translate(-3px, 2px); } to { transform: translate(5px, -2px); } }
+@keyframes zs-bell { from { transform: rotate(-10deg); } to { transform: rotate(10deg); } }

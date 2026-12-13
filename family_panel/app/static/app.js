@@ -9478,12 +9478,13 @@
 
   /* ---- inside the workshop: the close-up a tap on the workshop opens ----
      Top right of the saver, where there's room above the cards. Each tap
-     shows the next of three scenes:
+     shows the next of four scenes:
        - the wrapping room: one present at a time (toy, paper, ribbon, bow,
          tag), the Nice list on the wall;
        - the toy-testing lab: an elf in goggles tries out a car, a robot and
          a bouncy ball before they're passed;
-       - the loading dock: tagged presents slide down a chute into the sack.
+       - the loading dock: tagged presents slide down a chute into the sack;
+       - the stables: carrots, a brush, and Rudolph's nose check.
      The family (the kids, Mum and Dad) only ever get a mystery box; the
      toys you do see are for made-up children. Tap again, or wait a minute,
      and it closes. */
@@ -9702,6 +9703,77 @@
     };
   }
 
+  /* the stables: three stalls, a reindeer looking over each gate, and an
+     elf going down the row: carrots, a brush, then Rudolph's nose check */
+  var REINDEER = ['Dasher', 'Dancer', 'Prancer', 'Vixen', 'Comet', 'Cupid', 'Donner', 'Blitzen'];
+
+  function zDeer(cx, cy, red, cls) {
+    var antler = function (s) {
+      return '<path d="M' + (cx + 8 * s) + ' ' + (cy - 18) + ' q' + (10 * s) + ' -18 ' + (6 * s) + ' -34 M' + (cx + 13 * s) + ' ' + (cy - 32) +
+        ' l' + (12 * s) + ' -6 M' + (cx + 15 * s) + ' ' + (cy - 44) + ' l' + (-8 * s) + ' -8" stroke="#E8CFA8" stroke-width="4" fill="none" stroke-linecap="round"/>';
+    };
+    return '<g class="zs-head ' + (cls || '') + '">' +
+      '<rect x="' + (cx - 11) + '" y="' + (cy + 6) + '" width="22" height="40" fill="#8E5E37"/>' +
+      antler(-1) + antler(1) +
+      '<ellipse cx="' + (cx - 20) + '" cy="' + (cy - 12) + '" rx="10" ry="5" fill="#8E5E37" transform="rotate(-25 ' + (cx - 20) + ' ' + (cy - 12) + ')"/>' +
+      '<ellipse cx="' + (cx + 20) + '" cy="' + (cy - 12) + '" rx="10" ry="5" fill="#8E5E37" transform="rotate(25 ' + (cx + 20) + ' ' + (cy - 12) + ')"/>' +
+      '<ellipse cx="' + cx + '" cy="' + cy + '" rx="18" ry="22" fill="#A9744A"/>' +
+      '<ellipse cx="' + cx + '" cy="' + (cy + 14) + '" rx="12" ry="9" fill="#C99A6E"/>' +
+      '<circle cx="' + (cx - 7) + '" cy="' + (cy - 4) + '" r="2.6" fill="#2A1A10"/><circle cx="' + (cx + 7) + '" cy="' + (cy - 4) + '" r="2.6" fill="#2A1A10"/>' +
+      (red ? '<circle class="zs-glow" cx="' + cx + '" cy="' + (cy + 12) + '" r="16" fill="#FF3B30" opacity=".35"/>' : '') +
+      '<circle cx="' + cx + '" cy="' + (cy + 12) + '" r="' + (red ? 6 : 5) + '" fill="' + (red ? '#FF3B30' : '#2A1A10') + '"/>' +
+      '</g>';
+  }
+
+  function zoomStables(P) {
+    var names = shuffled(REINDEER).slice(0, 2).concat(['Rudolph']);
+    var xs = [90, 240, 390], stalls = '', deer = '';
+    xs.forEach(function (x, i) {
+      stalls += '<rect x="' + (x - 44) + '" y="56" width="88" height="24" rx="3" fill="#2A1A10"/>' +
+        '<text x="' + x + '" y="73" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#F3D37A" letter-spacing="1">' +
+        names[i].toUpperCase() + '</text>';
+      deer += zDeer(x, 168, i === 2, 'zs-h' + i);
+    });
+    var gates = xs.map(function (x) {
+      return '<g transform="translate(' + (x - 62) + ',200)"><rect width="124" height="60" fill="#8B5A2B"/>' +
+        '<path d="M0 0 L124 60 M124 0 L0 60" stroke="#6B4423" stroke-width="7"/><rect width="124" height="60" fill="none" stroke="#5B3320" stroke-width="6"/></g>';
+    }).join('');
+    var carrot = '<g class="z-arm"><path d="M10 -30 l16 -6" stroke="#2E7D4A" stroke-width="6" stroke-linecap="round"/>' +
+      '<path d="M26 -37 l14 -3 l-13 7 z" fill="#F08A24"/><path d="M26 -37 l-4 -5 M27 -36 l-5 -1" stroke="#3E9B4F" stroke-width="1.6"/></g>';
+    var brush = '<g class="zs-brush"><path d="M10 -32 l14 -16" stroke="#3B6FB6" stroke-width="6" stroke-linecap="round"/>' +
+      '<rect x="22" y="-56" width="14" height="8" rx="2" fill="#8B5A2B"/><path d="M23 -48 v3 M27 -48 v3 M31 -48 v3 M35 -48 v3" stroke="#D9B44A" stroke-width="1.4"/></g>';
+    var board = '<g class="z-arm"><path d="M10 -28 l14 -2" stroke="#8E3B9C" stroke-width="6" stroke-linecap="round"/>' +
+      '<rect x="22" y="-44" width="16" height="22" rx="1.5" fill="#FBF6E8" stroke="#8B5A2B" stroke-width="1.5"/>' +
+      '<path class="z-tick" d="M25 -34 l3 3 l7 -8" stroke="#2E7D4A" stroke-width="2" fill="none"/></g>';
+    var turns = [
+      [zElf(40, 262, 1.9, '#2E7D4A', carrot), 'Carrots for ' + names[0]],
+      [zElf(190, 262, 1.9, '#3B6FB6', brush), 'Brushing ' + names[1] + '’s coat till it shines'],
+      [zElf(340, 262, 1.9, '#8E3B9C', board), 'Rudolph’s nose check: extra bright tonight']
+    ];
+    var elves = '', caps = '';
+    turns.forEach(function (t, i) {
+      var show = zTurn(i, 3, 7);
+      elves += '<g class="z-set zs-t' + i + '" style="' + show + '">' + t[0] + '</g>';
+      caps += '<span style="' + show + '">' + esc(t[1]) + '</span>';
+    });
+    var bells = [150, 175, 200, 280, 305, 330].map(function (x, i) {
+      return '<g class="zs-bell" style="animation-delay:' + (-i * 0.3) + 's;transform-origin:' + x + 'px 34px"><path d="M' + x + ' 34 v8" stroke="#5B3320" stroke-width="2"/>' +
+        '<circle cx="' + x + '" cy="48" r="7" fill="#E0B341"/><circle cx="' + x + '" cy="51" r="1.8" fill="#6B4A2A"/></g>';
+    }).join('');
+    return {
+      css: zTurnCss(3), caps: caps,
+      svg: '<rect width="480" height="300" fill="#5A3420"/>' +
+        '<path d="M40 0 V300 M100 0 V300 M160 0 V300 M220 0 V300 M280 0 V300 M340 0 V300 M400 0 V300 M460 0 V300" stroke="#4E2C1B" stroke-width="3"/>' +
+        '<circle cx="240" cy="30" r="200" fill="url(#zLamp)"/>' +
+        '<rect x="0" y="26" width="480" height="10" fill="#3A2418"/>' + bells +
+        '<path d="M165 50 V262 M315 50 V262" stroke="#3A2418" stroke-width="10"/>' +
+        stalls + deer + gates +
+        '<rect x="0" y="260" width="480" height="40" fill="#C9A24A"/>' +
+        '<path d="M10 266 l14 -4 M60 272 l18 -2 M120 268 l12 -5 M200 274 l16 -3 M280 266 l14 -4 M350 272 l18 -2 M430 268 l12 -5" stroke="#E3C36A" stroke-width="2"/>' +
+        elves
+    };
+  }
+
   /* the kids from santa_kids, then Mum and Dad: the Nice list, and the only
      presents that stay a mystery */
   function santaFamily() {
@@ -9709,10 +9781,10 @@
     return (c.santa_kids || []).map(function (n) { return String(n).trim(); }).filter(Boolean).concat(['Mum', 'Dad']);
   }
 
-  var ZOOM = { timer: null, scene: Math.floor(Math.random() * 3) };
+  var ZOOM = { timer: null, scene: Math.floor(Math.random() * 4) };
   function zoomHtml() {
     var P = zoomPeople();
-    var s = [zoomWrapping, zoomTesting, zoomLoading][ZOOM.scene % 3](P);
+    var s = [zoomWrapping, zoomTesting, zoomLoading, zoomStables][ZOOM.scene % 4](P);
     ZOOM.scene++;
     return '<svg viewBox="0 0 480 300" aria-hidden="true">' + Z_DEFS + s.svg + '</svg>' +
       '<style>' + s.css + '</style><div class="z-cap">' + s.caps + '<em>Tap to close</em></div>';
