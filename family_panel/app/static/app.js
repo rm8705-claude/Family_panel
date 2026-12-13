@@ -9093,6 +9093,185 @@
     if (el) { el.style.setProperty('--dx', DRIFT.x + 'px'); el.style.setProperty('--dy', DRIFT.y + 'px'); }
   }
 
+  /* ---- Santa on the Christmas screensaver ----
+     Three acts, all worked out from the clock (UTC; the house is Brisbane,
+     UTC+10, no daylight saving):
+       - 1 Dec to 8 pm on the 24th: the North Pole workshop, elves at work
+         and a "toys made" bar filling up towards Christmas Eve;
+       - Christmas Eve night: the sleigh run. Santa is wherever it has just
+         turned midnight, so he starts in Kiribati at 8 pm our time, reaches
+         us around midnight and finishes over Samoa at 9 pm Christmas night;
+       - after that, back at the Pole, fast asleep.
+     A sleigh also flies across the top of the saver every few minutes (more
+     often on Christmas Eve). ?santa=<ISO time> fakes the clock for testing. */
+  var SANTA_STOPS = [
+    [14, 'Kiribati'], [13, 'New Zealand'], [12, 'Fiji'], [11, 'Sydney'],
+    [10, 'our street'], [9, 'Japan'], [8, 'Perth and China'], [7, 'Thailand'],
+    [5.5, 'India'], [4, 'Dubai'], [3, 'Moscow'], [2, 'Egypt'], [1, 'Paris'],
+    [0, 'London'], [-3, 'Brazil'], [-5, 'New York'], [-6, 'Chicago'],
+    [-8, 'Los Angeles'], [-10, 'Hawaii'], [-11, 'Samoa']
+  ];
+  var SANTA_HOME = 10;            // Brisbane's UTC offset
+  var SANTA = { key: '', flyAt: 0, line: 0 };
+
+  function santaNow() {
+    var q = /[?&]santa=([^&]+)/.exec(location.search);
+    if (q) {
+      if (!SANTA.fake) SANTA.fake = { at: Date.parse(decodeURIComponent(q[1])), from: Date.now() };
+      return SANTA.fake.at + (Date.now() - SANTA.fake.from);
+    }
+    return Date.now();
+  }
+
+  /* hours from midnight starting Christmas Day UTC (negative before) */
+  function santaPhase(ms) {
+    var d = new Date(ms + SANTA_HOME * 3600000);       // Brisbane wall clock
+    if (d.getUTCMonth() !== 11 || d.getUTCDate() > 25) return null;
+    var t = (ms - Date.UTC(d.getUTCFullYear(), 11, 25)) / 3600000;
+    var at = -t;                                       // offset where it's midnight now
+    if (at > 14) return { act: 'workshop', t: t, d: d };
+    if (at >= -11) return { act: 'flight', t: t, at: at, d: d };
+    return { act: 'home', t: t, d: d };
+  }
+
+  var ELF_NEWS = [
+    'The elves are painting rocking horses',
+    'Mrs Claus is baking gingerbread for the workers',
+    'Rudolph is doing practice laps round the Pole',
+    'The elves are checking the Nice list. Twice.',
+    'Bikes are being test-ridden down the hallway',
+    'Wrapping paper is running low. More is coming.',
+    'The reindeer are on extra carrots this week',
+    'Teddy bears are getting their stitches checked',
+    'Santa is reading letters by the fire',
+    'The toy trains are running laps of the workshop'
+  ];
+
+  function elfSvg() {
+    var elf = function (x, flip, cls) {
+      return '<g class="' + cls + '" transform="translate(' + x + ',0)' + (flip ? ' scale(-1,1)' : '') + '">' +
+        '<rect x="-9" y="62" width="18" height="24" rx="6" fill="#2F8F4E"/>' +
+        '<rect x="-9" y="74" width="18" height="3" fill="#7A4A1E"/>' +
+        '<circle cx="0" cy="54" r="9" fill="#F4C9A0"/>' +
+        '<path d="M-10 50 L0 30 L13 44 L10 50 Z" fill="#D7263D"/>' +
+        '<circle cx="13" cy="44" r="3" fill="#FFFFFF"/>' +
+        '<rect x="-10" y="48" width="20" height="4" rx="2" fill="#FFFFFF"/>' +
+        '<circle cx="-3" cy="55" r="1.3" fill="#3A2416"/><circle cx="3" cy="55" r="1.3" fill="#3A2416"/>' +
+        '<g class="elf-arm"><rect x="6" y="64" width="16" height="4" rx="2" fill="#2F8F4E"/>' +
+        '<rect x="20" y="58" width="3" height="14" rx="1" fill="#8B5A2B"/><rect x="16" y="56" width="11" height="6" rx="1.5" fill="#9AA0A6"/></g>' +
+        '</g>';
+    };
+    var gift = function (x, c, r) {
+      return '<g class="sw-gift" style="animation-delay:' + x + 's"><rect x="0" y="0" width="16" height="14" rx="2" fill="' + c + '"/>' +
+        '<rect x="7" y="0" width="2.5" height="14" fill="' + r + '"/><rect x="0" y="5.5" width="16" height="2.5" fill="' + r + '"/></g>';
+    };
+    return '<svg class="santa-svg" viewBox="0 0 300 110" aria-hidden="true">' +
+      '<rect x="0" y="0" width="300" height="110" rx="10" fill="#3B1F14"/>' +
+      '<rect x="0" y="0" width="300" height="86" rx="10" fill="#5A2E1C"/>' +
+      '<rect x="22" y="14" width="44" height="34" rx="4" fill="#173A5E"/>' +
+      '<path d="M44 14v34M22 31h44" stroke="#5A2E1C" stroke-width="3"/>' +
+      '<circle cx="32" cy="22" r="1.4" fill="#FFF"/><circle cx="55" cy="38" r="1.2" fill="#FFF"/><circle cx="50" cy="20" r="1" fill="#FFF"/>' +
+      '<path d="M82 10 q40 14 80 0 q40 14 80 0 q20 7 48 2" fill="none" stroke="#2D6B3A" stroke-width="5"/>' +
+      '<circle cx="122" cy="16" r="3" fill="#F7D774"/><circle cx="202" cy="16" r="3" fill="#E5484D"/><circle cx="262" cy="10" r="3" fill="#F7D774"/>' +
+      '<rect x="0" y="86" width="300" height="8" fill="#2A140C"/>' +
+      '<g class="sw-belt">' + gift(0, '#E5484D', '#F7D774') + gift(-1.75, '#3B82F6', '#FFFFFF') +
+        gift(-3.5, '#F7D774', '#D7263D') + gift(-5.25, '#2FA84F', '#E5484D') + '</g>' +
+      '<rect x="96" y="80" width="64" height="6" rx="2" fill="#8B5A2B"/>' +
+      elf(110, false, 'sw-elf') + elf(232, true, 'sw-elf sw-elf2') +
+      '<g transform="translate(176,62)"><rect x="0" y="6" width="22" height="18" rx="3" fill="#C8202B"/>' +
+      '<circle cx="5" cy="26" r="4" fill="#222"/><circle cx="17" cy="26" r="4" fill="#222"/><rect x="4" y="0" width="10" height="8" rx="2" fill="#C8202B"/></g>' +
+      '</svg>';
+  }
+
+  function sleighSvg() {
+    var deer = function (x) {
+      return '<g transform="translate(' + x + ',0)"><path d="M0 20 q10 -6 22 0 l3 -8 l4 1 l-3 9 l-2 9 h-3 l-1 -6 h-14 l-2 6 h-3 z" fill="#C08A5A"/>' +
+        '<path d="M25 12 l-2 -7 M25 12 l3 -6 M23 8 l-3 -2" stroke="#E8CFA8" stroke-width="1.6" fill="none"/></g>';
+    };
+    return '<svg viewBox="0 0 190 40" aria-hidden="true">' +
+      '<path d="M6 22 C40 20 70 18 98 16" stroke="#F7D774" stroke-width="0.8" fill="none" opacity=".7"/>' +
+      '<g transform="translate(0,4)">' +
+      '<path d="M2 26 q4 8 14 8 h30 q6 0 8 -4" stroke="#F7D774" stroke-width="2" fill="none"/>' +
+      '<path d="M6 12 h34 q6 0 8 8 l-2 8 h-34 q-6 -6 -6 -16 z" fill="#C8202B"/>' +
+      '<circle cx="24" cy="6" r="6" fill="#D7263D"/><circle cx="27" cy="5" r="3" fill="#F4C9A0"/>' +
+      '<path d="M25 7 q3 6 6 0 z" fill="#FFFFFF"/><path d="M19 3 l8 -6 l4 4 z" fill="#D7263D"/><circle cx="31" cy="-2" r="1.8" fill="#FFF"/>' +
+      '<rect x="10" y="4" width="9" height="9" rx="1.5" fill="#2FA84F"/></g>' +
+      deer(96) + deer(128) + deer(160) +
+      '<circle cx="190" cy="9" r="2.6" fill="#FF3B30"/>' +
+      '</svg>';
+  }
+
+  function fmtBig(n) { return Math.round(n).toLocaleString('en-AU'); }
+
+  function santaHtml(p) {
+    if (p.act === 'workshop') {
+      var dec1 = Date.UTC(p.d.getUTCFullYear(), 11, 1) - SANTA_HOME * 3600000;
+      var eve = Date.UTC(p.d.getUTCFullYear(), 11, 24, 10);
+      var done = Math.max(0, Math.min(1, (santaNow() - dec1) / (eve - dec1)));
+      var pct = Math.min(99, Math.floor(40 + 60 * Math.pow(done, 0.8)));
+      var day = p.d.getUTCDate();
+      var line = day === 24
+        ? (p.d.getUTCHours() < 12 ? 'The reindeer are being fed and harnessed' : 'Loading the sleigh. Santa leaves at about 8 pm.')
+        : ELF_NEWS[(day + SANTA.line) % ELF_NEWS.length];
+      return '<div class="santa-k">North Pole workshop</div>' + elfSvg() +
+        '<div class="santa-line">' + esc(line) + '</div>' +
+        '<div class="santa-bar"><span style="width:' + pct + '%"></span></div>' +
+        '<div class="santa-sub"><span>Toys made</span><span class="mono">' + pct + '%</span></div>';
+    }
+    if (p.act === 'flight') {
+      var at = p.at, here = SANTA_STOPS[0], i;
+      for (i = 0; i < SANTA_STOPS.length; i++) if (SANTA_STOPS[i][0] >= at - 0.25) here = SANTA_STOPS[i];
+      var toUs = at - SANTA_HOME;                      // hours till he reaches us
+      var head, sub;
+      if (toUs > 0.25) {
+        var h = Math.floor(toUs), m = Math.round((toUs - h) * 60);
+        head = 'Santa is over ' + here[1];
+        sub = 'He reaches us in about ' + (h ? h + ' h ' : '') + m + ' min. Everyone needs to be asleep!';
+      } else if (toUs > -0.4) {
+        head = 'Santa is in our street!';
+        sub = 'Shh. Lights off, eyes shut.';
+      } else {
+        head = 'He has been! Now over ' + here[1];
+        sub = 'Off to the rest of the world';
+      }
+      var span = 25, frac = Math.max(0, Math.min(1, (14 - at) / span));
+      var presents = 2.2e9 * frac;
+      var dots = SANTA_STOPS.map(function (s) {
+        var x = (14 - s[0]) / span * 100;
+        return '<i class="' + (s[0] === SANTA_HOME ? 'is-home' : '') + (s[0] >= at ? ' is-done' : '') +
+          '" style="left:' + x.toFixed(1) + '%"></i>';
+      }).join('');
+      return '<div class="santa-k">' + (p.d.getUTCDate() === 24 ? 'Christmas Eve · tracking Santa' : 'Tracking Santa') + '</div>' +
+        '<div class="santa-head">' + esc(head) + '</div>' +
+        '<div class="santa-route">' + dots + '<b style="left:' + (frac * 100).toFixed(1) + '%">' + sleighSvg() + '</b></div>' +
+        '<div class="santa-line">' + esc(sub) + '</div>' +
+        '<div class="santa-sub"><span>Presents delivered</span><span class="mono">' + fmtBig(presents) + '</span></div>';
+    }
+    return '<div class="santa-k">North Pole</div>' +
+      '<div class="santa-head">Santa is home, fast asleep</div>' +
+      '<div class="santa-zzz"><span>z</span><span>z</span><span>Z</span></div>' +
+      '<div class="santa-line">Every present delivered. Merry Christmas!</div>';
+  }
+
+  function paintSanta() {
+    var host = byId('svSanta'), fly = byId('svSleigh');
+    if (!host) return;
+    var p = state.skin === 'christmas' && SV && SV.on ? santaPhase(santaNow()) : null;
+    host.hidden = !p;
+    if (!p) { SANTA.key = ''; return; }
+    if (p.act === 'workshop') SANTA.line = Math.floor(santaNow() / 600000);   // new news every 10 min
+    var html = santaHtml(p);
+    if (html !== SANTA.key) { host.innerHTML = html; SANTA.key = html; }
+    /* the fly-by: every ~4 minutes, every 90 s on Christmas Eve night */
+    var every = p.act === 'flight' ? 90000 : 240000;
+    if (fly && Date.now() - SANTA.flyAt > every && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      SANTA.flyAt = Date.now();
+      if (!fly.firstChild) fly.innerHTML = sleighSvg();
+      fly.style.top = (3 + Math.random() * 6).toFixed(1) + 'rem';
+      fly.classList.remove('is-flying'); void fly.offsetWidth; fly.classList.add('is-flying');
+    }
+  }
+
   function svPaintClock() {
     applyDrift(byId('saver'));
     /* the sleep hours: the same screensaver, dimmed */
@@ -9103,6 +9282,7 @@
     var xm = byId('svXmas'), xt = xmasText();
     xm.hidden = !xt;
     if (xt && xm.textContent !== xt) xm.textContent = xt;
+    paintSanta();
     svPaintChip();
   }
 
