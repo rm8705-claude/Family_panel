@@ -6958,3 +6958,19 @@ html[data-skin="christmas"] .sv-xmas::before {
 html[data-skin="christmas"] .sv-next.is-trip { background: rgba(26, 50, 36, 0.94); }
 html[data-skin="christmas"] .sv-next.is-trip.is-urgent { background: #4A1518; }
 html[data-skin="christmas"] .sv-clock { text-shadow: 0 0 24px rgba(255, 220, 150, 0.18); }
+
+/* burn-in care for OLED panels: the lights and sparkles move with the
+   saver's 3-minutely drift (a bulb never sits on the same pixels for
+   long), and the lights are off through the sleep hours */
+html[data-skin="christmas"] .saver::before {
+  background-position: calc(var(--dx, 0px) * 3) calc((var(--dy, 0px) + 10px) / 4);
+}
+html[data-skin="christmas"] .saver::after {
+  background-position: calc(var(--dx, 0px) * 3) calc((var(--dy, 0px) + 10px) / 4),
+                       calc(var(--dx, 0px) * 3) calc((var(--dy, 0px) + 10px) / 4);
+}
+html[data-skin="christmas"] .sv-sparkle {
+  background-position: calc(var(--dx, 0px) * 4) calc(var(--dy, 0px) * 4), calc(90px - var(--dx, 0px) * 3) calc(60px + var(--dy, 0px) * 3);
+}
+html[data-skin="christmas"] .saver.is-night::before,
+html[data-skin="christmas"] .saver.is-night::after { display: none; }
