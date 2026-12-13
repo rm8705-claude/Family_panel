@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import db
 from config import BASE_DIR, load_config, env
 
-APP_VERSION = "0.77.1"
+APP_VERSION = "0.78.0"
 
 CONFIG = load_config()
 db.init_db(CONFIG)
@@ -29,7 +29,16 @@ _recipes_mod.upgrade_starter_methods()
 app = Flask(__name__, static_folder=None)
 
 
+def pin_required() -> bool:
+    """The PIN is off unless the add-on's require_pin option turns it on: on
+    a family wall the pad (and the keyboard it pulled up) was more nuisance
+    than protection."""
+    return env("REQUIRE_PIN", "false").strip().lower() in ("1", "true", "yes", "on")
+
+
 def admin_pin_ok() -> bool:
+    if not pin_required():
+        return True
     pin = env("ADMIN_PIN", "0000")
     return request.headers.get("X-Admin-Pin", "") == pin
 
@@ -118,6 +127,7 @@ def api_status():
                 for t in CONFIG.get("ha_tiles", [])
             ],
             "assist": _assist_available(),
+            "pin_required": pin_required(),
         },
     })
 

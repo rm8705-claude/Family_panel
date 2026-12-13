@@ -103,3 +103,12 @@ def test_old_database_gains_the_repeat_columns(tmp_path, monkeypatch):
 def test_pin_check(client):
     assert client.post("/api/pin/check", headers=PIN).status_code == 200
     assert client.post("/api/pin/check", headers={"X-Admin-Pin": "9999"}).status_code == 403
+
+
+def test_pin_is_off_unless_require_pin_is_set(client, monkeypatch):
+    monkeypatch.setenv("REQUIRE_PIN", "false")
+    assert client.post("/api/chores/bulk",
+                       json={"text": "Mop | Rohan | Sat", "dry_run": True}).status_code != 403
+    assert client.get("/api/status").get_json()["config"]["pin_required"] is False
+    monkeypatch.setenv("REQUIRE_PIN", "true")
+    assert client.post("/api/pin/check").status_code == 403

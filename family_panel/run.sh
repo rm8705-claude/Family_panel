@@ -58,11 +58,12 @@ print("Wrote /data/config.yaml")
 PYEOF
 
 # ---- 3: export secrets / env vars for the Flask app --------------------------
-export ADMIN_PIN LLM_PROVIDER ANTHROPIC_API_KEY LLM_MODEL LMSTUDIO_BASE_URL \
+export ADMIN_PIN REQUIRE_PIN LLM_PROVIDER ANTHROPIC_API_KEY LLM_MODEL LMSTUDIO_BASE_URL \
        LMSTUDIO_MODEL IMAP_HOST IMAP_USER IMAP_APP_PASSWORD \
        PANEL_DB PANEL_CONFIG PANEL_HOST PANEL_PORT PANEL_JOBS
 
 ADMIN_PIN="$(bashio::config 'admin_pin' '0000')"
+REQUIRE_PIN="$(bashio::config 'require_pin' 'false')"
 LLM_PROVIDER="$(bashio::config 'llm_provider' 'anthropic')"
 ANTHROPIC_API_KEY="$(bashio::config 'anthropic_api_key' '')"
 LLM_MODEL="$(bashio::config 'llm_model' 'claude-haiku-4-5')"

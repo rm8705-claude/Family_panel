@@ -5,6 +5,8 @@ import tempfile
 # Point the app at a throwaway DB BEFORE anything imports db/app.
 os.environ["PANEL_DB"] = os.path.join(tempfile.mkdtemp(prefix="panel-test-"), "test.db")
 os.environ["PANEL_JOBS"] = "0"
+# the suite checks the PIN gate, so turn it on (it is off by default)
+os.environ["REQUIRE_PIN"] = "true"
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "family_panel", "app"))
 

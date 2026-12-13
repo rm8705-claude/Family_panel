@@ -6354,6 +6354,13 @@
 
   /* -------------------------------------------------------------- PIN gate - */
 
+  /* The PIN is off unless the add-on's require_pin option is on. */
+  function pinNeeded() {
+    var c = (D.status && D.status.config) || {};
+    return c.pin_required === true;
+  }
+  function locked() { return pinNeeded() && !state.pin; }
+
   function openPin(msg, opts) {
     opts = opts || {};
     var pad = '';
@@ -6588,16 +6595,16 @@
     state.afterPin = '';
     var s = D.status || {};
     var screen = (s.config && s.config.screen) || {};
-    var body =
+    var body = (!pinNeeded() ? '' :
       '<div class="field"><label>Admin</label>' +
       '<p class="muted" style="margin-bottom:.625rem">' +
       (state.pin ? 'PIN entered — chore changes and star redemptions are unlocked.' :
         'Enter the PIN to change chores or redeem stars.') + '</p>' +
       '<div style="display:flex;gap:.625rem"><button class="btn" data-act="open-pin">' +
       (state.pin ? 'Change PIN' : 'Enter PIN') + '</button>' +
-      (state.pin ? '<button class="btn ghost" data-act="pin-clear">Lock again</button>' : '') + '</div></div>' +
+      (state.pin ? '<button class="btn ghost" data-act="pin-clear">Lock again</button>' : '') + '</div></div>') +
 
-      '<div class="field" style="margin-top:1.5rem"><label>Theme</label>' +
+      '<div class="field"' + (pinNeeded() ? ' style="margin-top:1.5rem"' : '') + '><label>Theme</label>' +
       '<p class="muted" style="margin-bottom:.75rem">The same panel in a different ' +
       'material. Day and night keep swapping underneath whichever you pick.</p>' +
       skinPickerHtml() + '</div>' +
@@ -7081,7 +7088,7 @@
   }
 
   function openChoreManager() {
-    if (!state.pin) { state.afterPin = 'chores'; openPin('Enter the admin PIN to manage chores.'); return; }
+    if (locked()) { state.afterPin = 'chores'; openPin('Enter the admin PIN to manage chores.'); return; }
     act(GET('/api/chores'), function (d) {
       var list = (d && d.chores) || [];
       D.choreDefs = list;
@@ -7127,7 +7134,7 @@
        Title | Who | Days | Time | Repeat | Stars
      Check first (nothing saved), then Add all. */
   function openChorePaste(text) {
-    if (!state.pin) {
+    if (locked()) {
       state.afterPin = 'paste';
       openPin('Enter the admin PIN to add chores.');
       return;
@@ -7214,7 +7221,7 @@
   /* ------------------------------------------------------------- redeem ---- */
 
   function openRedeem(personId) {
-    if (!state.pin) { openPin('Enter the admin PIN to redeem stars.'); return; }
+    if (locked()) { openPin('Enter the admin PIN to redeem stars.'); return; }
     act(GET('/api/stars'), function (d) {
       D.stars = d;
       var row = ((d && d.people) || []).filter(function (p) { return p.id === personId; })[0] || { balance: 0 };
@@ -8044,7 +8051,7 @@
         break;
       }
       case 'arrange-tiles':
-        if (state.pin) startArrange();
+        if (!locked()) startArrange();
         else { state.afterPin = 'arrange'; openPin('Enter the admin PIN to arrange the home tiles.'); }
         break;
       case 'pin-clear': state.pin = ''; closeSheet(); toast('Locked again.'); break;
