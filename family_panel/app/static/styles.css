@@ -7001,7 +7001,8 @@ html[data-skin="christmas"] .sv-santa:not([hidden]) {
 .saver.is-night .sv-santa { opacity: 0.8; }
 .p-smoke circle { fill: #C3D1DF; opacity: 0.14; }
 .pole.is-asleep .pw { fill: #4A3A22; }
-.pole.is-asleep .pw-spill, .pole.is-asleep .pe { display: none; }
+.pole.is-asleep .pw-spill, .pole.is-asleep .pe, .pole.is-asleep .p-awake { display: none; }
+.pole.is-asleep .p-bulb { animation: none; opacity: 0.35; }
 .pole.is-asleep .p-smoke circle { opacity: 0.08; }
 .pe { transform: translate(540px, 0); opacity: 0; }
 @media (max-height: 640px) {
@@ -7034,7 +7035,11 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
   .p-deer { transform-origin: 60px 300px; animation: deer 5s ease-in-out infinite; }
   .pw { animation: flicker 3.2s ease-in-out infinite alternate; }
   .p-hammer { transform-origin: 6px 254px; animation: elf-hammer 0.6s ease-in-out infinite alternate; }
-  .p-list { transform-origin: 427px 240px; animation: list-read 7s ease-in-out infinite; }
+  .p-paint { transform-origin: 410px 252px; animation: paint 1.4s ease-in-out infinite alternate; }
+  .p-nose { animation: nose 1.6s ease-in-out infinite alternate; }
+  .p-bulb { animation: bulb 1.8s steps(1) infinite; }
+  .p-reach { transform-origin: -4px -17px; animation: reach 2.2s ease-in-out infinite alternate; }
+  .p-tray { transform-origin: 496px 276px; animation: tray 3.5s ease-in-out infinite; }
   .p-feed { transform-origin: -6px -16px; animation: feed 3s ease-in-out infinite; }
   .p-eat { animation: eat 4s ease-in-out infinite; }
   .p-train { animation: train 26s linear infinite; }
@@ -7049,9 +7054,13 @@ html[data-skin="christmas"] .sv-sleigh.is-flying { animation: sleigh-fly 18s lin
   50%, 100% { transform: translate(745px, 0); opacity: 0; }
 }
 @keyframes elf-hammer { from { transform: rotate(-40deg); } to { transform: rotate(10deg); } }
-@keyframes list-read { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.35); } }
+@keyframes paint { from { transform: rotate(-10deg); } to { transform: rotate(14deg); } }
+@keyframes nose { from { opacity: 0.15; } to { opacity: 0.6; } }
+@keyframes bulb { 0% { opacity: 1; } 50% { opacity: 0.3; } }
+@keyframes reach { from { transform: rotate(-12deg); } to { transform: rotate(10deg); } }
+@keyframes tray { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg); } }
 @keyframes feed { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-12deg); } }
-@keyframes eat { 0%, 100% { transform: translate(196px, 0); } 50% { transform: translate(196px, 3px); } }
+@keyframes eat { 0%, 100% { transform: translate(104px, 0); } 50% { transform: translate(104px, 3px); } }
 @keyframes train { from { transform: translateX(-90px); } to { transform: translateX(1010px); } }
 @keyframes elf-bob { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
 @keyframes aurora { from { transform: translateX(-30px); opacity: 0.25; } to { transform: translateX(30px); opacity: 0.55; } }

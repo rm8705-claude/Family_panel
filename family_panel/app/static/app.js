@@ -9167,6 +9167,20 @@
 
   function fmtBig(n) { return Math.round(n).toLocaleString('en-AU'); }
 
+  /* The elf news, with the family worked in: every third line is about
+     one of them (their first name only, from the panel's people). */
+  function santaNews(k) {
+    var names = people().map(function (p) { return String(p.name || '').split(' ')[0]; }).filter(Boolean);
+    var mine = [
+      function (n) { return 'Santa just ticked ' + n + ' off the Nice list'; },
+      function (n) { return 'an elf is wrapping something for ' + n; },
+      function (n) { return 'Santa is reading ' + n + '\u2019s letter again'; },
+      function (n) { return 'a present with ' + n + '\u2019s name on it just went into the sleigh'; }
+    ];
+    if (names.length && k % 3 === 0) return mine[Math.floor(k / 3) % mine.length](names[Math.floor(k / 3) % names.length]);
+    return ELF_NEWS[k % ELF_NEWS.length];
+  }
+
   /* One wide picture that fills the empty middle of the saver. Drawn flat
      in a small palette: night sky, aurora, pines, the workshop with its
      windows lit, elves carrying presents out to the sleigh. `pile` (0-1)
@@ -9214,18 +9228,17 @@
       '<rect x="36" y="250" width="48" height="50" fill="#1A0F09"/>' +
       '<g class="p-deer"><path d="M44 300 v-18 q0 -10 12 -10 h14 l6 -14 l6 2 l-4 16 v26 h-6 v-14 h-18 v14 z" fill="#B07B4E"/>' +
       '<path d="M78 258 l-4 -10 M78 258 l6 -9 M75 251 l-5 -2 M82 252 l4 -4" stroke="#E8CFA8" stroke-width="2.4" fill="none"/>' +
-      '<circle cx="84" cy="262" r="3" fill="#FF3B30"/></g></g>' +
-      '<g class="p-eat" transform="translate(196,0)"><path d="M0 300 v-18 q0 -10 12 -10 h14 l8 10 l4 2 v4 l-6 0 l-6 -6 v18 h-6 v-12 h-14 v12 z" fill="#9C6B3F"/>' +
+      '<circle class="p-nose" cx="84" cy="262" r="9" fill="#FF3B30" opacity=".35"/><circle cx="84" cy="262" r="3" fill="#FF3B30"/></g></g>' +
+      '<g class="p-eat" transform="translate(104,0)"><path d="M0 300 v-18 q0 -10 12 -10 h14 l8 10 l4 2 v4 l-6 0 l-6 -6 v18 h-6 v-12 h-14 v12 z" fill="#9C6B3F"/>' +
       '<path d="M32 280 l2 -10 M32 280 l7 -7" stroke="#E8CFA8" stroke-width="2" fill="none"/></g>' +
-      '<path d="M222 300 v-12 h30 v12 z" fill="#5B3A22"/><path d="M224 290 q6 -8 12 -2 q6 -8 14 0" stroke="#D9B44A" stroke-width="3" fill="none"/>' +
-      '<rect x="112" y="282" width="30" height="18" rx="2" fill="#D9B44A"/><path d="M112 291 h30" stroke="#B8922E" stroke-width="2"/>' +
-      '<g transform="translate(268,300) scale(1.6)"><path d="M-7 -20 h14 l3 16 h-20 z" fill="#2E7D4A"/>' +
+      '<path d="M134 300 v-12 h30 v12 z" fill="#5B3A22"/><path d="M136 290 q6 -8 12 -2 q6 -8 14 0" stroke="#D9B44A" stroke-width="3" fill="none"/>' +
+      '<g class="p-awake" transform="translate(268,300) scale(1.6)"><path d="M-7 -20 h14 l3 16 h-20 z" fill="#2E7D4A"/>' +
       '<circle cx="0" cy="-26" r="6" fill="#E9BE97"/><path d="M-8 -30 L0 -52 L9 -36 Z" fill="#C8202B" transform="scale(-1,1)"/>' +
       '<g class="p-feed"><path d="M-6 -16 l-12 -4" stroke="#2E7D4A" stroke-width="4" stroke-linecap="round"/>' +
       '<path d="M-18 -21 l-9 -2 l8 5 z" fill="#F08A24"/><path d="M-18 -21 l3 -4 M-17 -20 l4 -2" stroke="#3E9B4F" stroke-width="1.4"/></g>' +
       '<path d="M-4 -4 v6 M4 -4 v6" stroke="#2A1A10" stroke-width="3" stroke-linecap="round"/></g>' +
-      '<path d="M140 300 h70 M140 288 h70 M262 300 h38 M262 288 h38" stroke="#6B4A33" stroke-width="3"/>' +
-      '<path d="M146 300 v-22 M200 300 v-22 M254 300 v-22 M296 300 v-22" stroke="#6B4A33" stroke-width="4"/>' +
+      '<path d="M276 300 h28 M276 288 h28" stroke="#6B4A33" stroke-width="3"/>' +
+      '<path d="M300 300 v-22" stroke="#6B4A33" stroke-width="4"/>' +
       /* the workshop */
       '<ellipse cx="500" cy="300" rx="230" ry="26" fill="url(#pGlow)" class="pw-spill"/>' +
       '<rect x="574" y="120" width="26" height="70" fill="#4A2A1A"/>' +
@@ -9238,17 +9251,20 @@
       '<text x="500" y="186" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#F3D37A" letter-spacing="1">SANTA’S WORKSHOP</text>' +
       /* left window: Santa at his desk, checking the list */
       '<rect class="pw" x="370" y="212" width="82" height="58" fill="#FFC861"/>' +
-      '<g class="p-santa"><circle cx="404" cy="262" r="17" fill="#B3192A"/>' +
+      '<g class="p-santa p-awake"><circle cx="404" cy="262" r="17" fill="#B3192A"/>' +
       '<circle cx="404" cy="236" r="9" fill="#E9BE97"/><path d="M394 239 q10 16 20 0 z" fill="#F4F4F4"/>' +
       '<path d="M394 231 L408 216 L416 230 Z" fill="#B3192A"/><circle cx="417" cy="230" r="3" fill="#F4F4F4"/>' +
       '<rect x="394" y="230" width="20" height="4" rx="2" fill="#F4F4F4"/>' +
-      '<g class="p-list"><rect x="420" y="240" width="14" height="30" fill="#FBF6E8"/>' +
-      '<path d="M422 246h10M422 251h8M422 256h10M422 261h7" stroke="#B9A98A" stroke-width="1.2"/></g></g>' +
+      '<g transform="translate(422,0)"><path d="M0 263 q13 6 26 0" stroke="#8B5A2B" stroke-width="2.4" fill="none"/>' +
+      '<path d="M5 264 v-8 M21 264 v-8" stroke="#C8202B" stroke-width="2.4"/><rect x="3" y="250" width="20" height="8" rx="3" fill="#C8202B"/>' +
+      '<path d="M19 252 l5 -10 l5 2 l-3 9 z" fill="#C8202B"/><path d="M22 243 l-3 6" stroke="#F3D37A" stroke-width="2"/></g>' +
+      '<g class="p-paint"><path d="M410 252 l14 -2" stroke="#B3192A" stroke-width="5" stroke-linecap="round"/>' +
+      '<path d="M423 250 l9 -3" stroke="#8B5A2B" stroke-width="2"/><circle cx="433" cy="247" r="2.2" fill="#F3D37A"/></g></g>' +
       '<rect x="370" y="264" width="82" height="6" fill="#6B3A22"/>' +
       '<rect x="370" y="212" width="82" height="58" fill="none" stroke="#5B3320" stroke-width="4"/>' +
       /* right window: an elf at the bench, hammering a toy */
       '<rect class="pw" x="548" y="212" width="82" height="58" fill="#FFC861"/>' +
-      '<g transform="translate(574,0)"><path d="M-8 270 v-16 h16 v16 z" fill="#2E7D4A"/>' +
+      '<g class="p-awake" transform="translate(574,0)"><path d="M-8 270 v-16 h16 v16 z" fill="#2E7D4A"/>' +
       '<circle cx="0" cy="246" r="7" fill="#E9BE97"/><path d="M-8 242 L0 226 L10 238 Z" fill="#C8202B"/><circle cx="10" cy="238" r="2.4" fill="#F4F4F4"/>' +
       '<g class="p-hammer"><rect x="4" y="252" width="16" height="4" rx="2" fill="#2E7D4A"/>' +
       '<rect x="18" y="242" width="3" height="14" fill="#8B5A2B"/><rect x="14" y="239" width="11" height="6" rx="1.5" fill="#8A9097"/></g></g>' +
@@ -9257,8 +9273,28 @@
       '<rect x="548" y="264" width="82" height="6" fill="#6B3A22"/>' +
       '<rect x="548" y="212" width="82" height="58" fill="none" stroke="#5B3320" stroke-width="4"/>' +
       '<path d="M470 300 V246 Q500 222 530 246 V300 Z" class="pw" fill="#FFB347"/>' +
+      '<g class="p-awake p-mrs"><path d="M478 300 l5 -30 h14 l5 30 z" fill="#B3192A"/><rect x="484" y="276" width="12" height="18" rx="2" fill="#F4F4F4"/>' +
+      '<circle cx="490" cy="262" r="7" fill="#E9BE97"/><circle cx="490" cy="254" r="5" fill="#ECECEC"/><path d="M482 260 q8 -8 16 0" stroke="#ECECEC" stroke-width="3" fill="none"/>' +
+      '<g class="p-tray"><path d="M496 276 h18" stroke="#B3192A" stroke-width="4" stroke-linecap="round"/>' +
+      '<rect x="502" y="270" width="18" height="2.5" fill="#B9BEC4"/><circle cx="506" cy="268" r="3" fill="#B0703C"/><circle cx="515" cy="268" r="3" fill="#B0703C"/></g></g>' +
       '<path d="M454 210 h92" stroke="#2E7D4A" stroke-width="6"/>' +
       '<circle cx="466" cy="214" r="3" fill="#E5484D"/><circle cx="500" cy="214" r="3" fill="#F3D37A"/><circle cx="534" cy="214" r="3" fill="#3B6FB6"/>' +
+      /* lights along the eaves, and the elf up the ladder still hanging them */
+      (function () {
+        var out = '', c = ['#E5484D', '#F3D37A', '#3DDC97', '#5AA9F0'];
+        for (var b = 0; b < 15; b++) {
+          var t = b / 14, x = 352 + t * 290, y = (x < 500 ? 202 - (x - 340) * 0.47 : 124 + (x - 500) * 0.47) + 9;
+          out += '<circle class="p-bulb" style="animation-delay:' + (-(b % 4) * 0.45).toFixed(2) + 's" cx="' + x.toFixed(0) +
+            '" cy="' + y.toFixed(0) + '" r="3.2" fill="' + c[b % 4] + '"/>';
+        }
+        return out;
+      })() +
+      '<g class="p-awake"><path d="M648 300 L664 204 M662 300 L678 204" stroke="#8B5A2B" stroke-width="3"/>' +
+      '<path d="M650 288 h14 M652 272 h14 M655 256 h14 M658 240 h14 M660 224 h14" stroke="#8B5A2B" stroke-width="2.5"/>' +
+      '<g transform="translate(666,262) scale(1.5)"><path d="M-7 -20 h14 l3 16 h-20 z" fill="#2E7D4A"/>' +
+      '<circle cx="0" cy="-26" r="6" fill="#E9BE97"/><path d="M-8 -30 L0 -52 L9 -36 Z" fill="#C8202B"/><circle cx="9" cy="-36" r="2.4" fill="#F2F2F2"/>' +
+      '<g class="p-reach"><path d="M-4 -17 l-8 -14" stroke="#2E7D4A" stroke-width="4" stroke-linecap="round"/><circle cx="-12" cy="-33" r="2.6" fill="#5AA9F0"/></g>' +
+      '<path d="M-4 -4 v6 M4 -4 v6" stroke="#2A1A10" stroke-width="3" stroke-linecap="round"/></g></g>' +
       /* lamp */
       '<rect x="318" y="236" width="4" height="64" fill="#2A1A10"/><circle cx="320" cy="232" r="7" class="pw" fill="#FFE2A0"/>' +
       '<circle cx="320" cy="232" r="22" fill="url(#pGlow)" class="pw-spill"/>' +
@@ -9267,7 +9303,7 @@
         elf('pe-a', 0, '#C8202B') + elf('pe-a', -3.2, '#3B6FB6') + elf('pe-a', -6.4, '#E0B341') + '</g>' +
       /* a toy train on its loop through the snow */
       '<path d="M0 334 H1000" stroke="#6E7F92" stroke-width="2" stroke-dasharray="4 6"/>' +
-      '<g class="p-train"><g transform="translate(0,316)">' +
+      '<g class="p-train p-awake"><g transform="translate(0,316)">' +
         '<rect x="0" y="4" width="20" height="12" rx="2" fill="#3B6FB6"/><rect x="24" y="4" width="20" height="12" rx="2" fill="#E0B341"/>' +
         '<rect x="48" y="0" width="26" height="16" rx="2" fill="#C8202B"/><rect x="62" y="-8" width="6" height="10" fill="#2A1A10"/>' +
         '<rect x="50" y="2" width="9" height="7" fill="#FFC861"/>' +
@@ -9328,7 +9364,7 @@
       var day = p.d.getUTCDate();
       var line = day === 24
         ? (p.d.getUTCHours() < 12 ? 'The reindeer are being fed and harnessed.' : 'They’re loading the sleigh. Santa leaves at about 8 tonight.')
-        : 'At the North Pole, ' + ELF_NEWS[(day + SANTA.line) % ELF_NEWS.length] + '.';
+        : 'At the North Pole, ' + santaNews(day + SANTA.line) + '.';
       line = line.charAt(0).toUpperCase() + line.slice(1);
       return poleScene(done, false) +
         '<div class="santa-cap"><p>' + esc(line) + '</p><span>The toys are ' + pct + '% made</span></div>';
