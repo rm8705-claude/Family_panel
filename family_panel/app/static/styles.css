@@ -6946,8 +6946,8 @@ html[data-skin="christmas"] .sv-sparkle {
   background-position: 0 0, 90px 60px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-skin="christmas"] .saver::after { animation: xmas-halo 1.8s ease-in-out infinite alternate; }
-  html[data-skin="christmas"] .sv-sparkle { animation: xmas-sparkle 4s ease-in-out infinite alternate; }
+  html[data-skin="christmas"] .saver.santa-on::after { animation: xmas-halo 1.8s ease-in-out infinite alternate; }
+  html[data-skin="christmas"] .saver.santa-on .sv-sparkle { animation: xmas-sparkle 4s ease-in-out infinite alternate; }
 }
 html[data-skin="christmas"] .saver.is-night .sv-sparkle { opacity: 0.4; }
 html[data-skin="christmas"] .saver.is-night::after { animation: none; opacity: 0.3; }
@@ -7210,3 +7210,21 @@ html[data-skin="christmas"] .sv-zoom:not([hidden]) {
 @keyframes zk-steam { from { transform: translateY(6px); opacity: 0; } 40% { opacity: 0.6; } to { transform: translateY(-10px); opacity: 0; } }
 .zk-mrs { animation: zk-mrs 3.6s ease-in-out infinite alternate; }
 @keyframes zk-mrs { from { transform: translateX(0); } to { transform: translateX(-10px); } }
+
+/* the Santa switch: the saver stays still (battery) until it is tapped */
+.sv-santabtn { display: none; }
+html[data-skin="christmas"] .sv-santabtn:not([hidden]) {
+  display: inline-flex; align-items: center; gap: 0.5em; margin-top: 0.9rem; align-self: flex-start;
+  font: inherit; font-size: 1.15rem; font-weight: 600; color: #fff;
+  background: #B3262E; border: 2px solid #F2C14E; border-radius: 999px;
+  padding: 0.55em 1.2em; cursor: pointer; pointer-events: auto;
+}
+html[data-skin="christmas"] .sv-santabtn::before { content: "\2605"; color: #F2C14E; }
+html[data-skin="christmas"] .sv-santabtn.is-on { background: rgba(0,0,0,0.45); border-color: rgba(255,255,255,0.5); }
+html[data-skin="christmas"] .sv-santabtn.is-on::before { content: "\2715"; color: #fff; }
+/* behind the saver nothing needs to move: pause the wall's own animations */
+body:has(> .saver:not([hidden])) .app,
+body:has(> .saver:not([hidden])) .app *,
+body:has(> .saver:not([hidden])) .app::before,
+body:has(> .saver:not([hidden])) .app::after,
+body:has(> .saver:not([hidden]))::after { animation-play-state: paused !important; }

@@ -9123,7 +9123,18 @@
     [-8, 'Los Angeles'], [-10, 'Hawaii'], [-11, 'Samoa']
   ];
   var SANTA_HOME = 10;            // Brisbane's UTC offset
-  var SANTA = { key: '', flyAt: 0, line: 0 };
+  var SANTA = { key: '', flyAt: 0, line: 0, until: 0, offTimer: null };
+  /* Santa is switched on with the saver's button, for SANTA_ON_MS, then he
+     switches himself off: the animation drains a tablet on a slow charger. */
+  var SANTA_ON_MS = 600000;
+  function santaOn() { return Date.now() < SANTA.until; }
+  function santaSwitch(on) {
+    SANTA.until = on ? Date.now() + SANTA_ON_MS : 0;
+    clearTimeout(SANTA.offTimer);
+    if (on) SANTA.offTimer = setTimeout(paintSanta, SANTA_ON_MS + 500);
+    SANTA.flyAt = 0;
+    paintSanta();
+  }
 
   function santaNow() {
     var q = /[?&]santa=([^&]+)/.exec(location.search);
@@ -9922,8 +9933,20 @@
   function paintSanta() {
     var host = byId('svSanta'), fly = byId('svSleigh');
     if (!host) return;
-    var p = state.skin === 'christmas' && SV && SV.on ? santaPhase(santaNow()) : null;
-    var off = !p || santaYields();
+    var season = state.skin === 'christmas' && SV && SV.on ? santaPhase(santaNow()) : null;
+    var yields = !!season && santaYields();
+    var on = !!season && !yields && santaOn();
+    var btn = byId('svSantaBtn');
+    if (btn) {
+      btn.hidden = !season || yields;
+      var bt = on ? 'Back to normal' : 'Visit Santa';
+      if (btn.textContent !== bt) btn.textContent = bt;
+      btn.classList.toggle('is-on', on);
+    }
+    var sv = byId('saver');
+    if (sv) sv.classList.toggle('santa-on', on);
+    var p = on ? season : null;
+    var off = !p;
     host.hidden = off;
     host.classList.toggle('can-zoom', !!p && p.act === 'workshop');
     if (off || p.act !== 'workshop') { var zz = byId('svZoom'); if (zz && !zz.hidden) zoomOpen(false); }
@@ -9981,6 +10004,7 @@
   function svStop() {
     if (!SV.on) return;
     SV.on = false;
+    SANTA.until = 0; clearTimeout(SANTA.offTimer);   // Santa is off again next time
     paintTripMaps();            // the map comes off with the frame
     paintRadar();
     var evc = byId('svEv');
@@ -10041,6 +10065,7 @@
     }
     /* the workshop opens its close-up; the close-up closes on a tap */
     if (t && t.closest('#svZoom')) { e.preventDefault(); e.stopPropagation(); zoomOpen(false); return; }
+    if (t && t.closest('#svSantaBtn')) { e.preventDefault(); e.stopPropagation(); santaSwitch(!santaOn()); return; }
     if (t && t.closest('#svMapX')) {
       e.preventDefault(); e.stopPropagation();
       var due = dueTrip();
