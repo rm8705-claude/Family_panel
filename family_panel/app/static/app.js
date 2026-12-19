@@ -4318,6 +4318,16 @@
         '" data-action="set_temperature" data-value="' + esc(value) +
         '" data-label="' + esc(label) + '" aria-label="' + esc(label) + '">' + esc(label) + '</button>';
     };
+    var modes = Array.isArray(a.fan_modes) ? a.fan_modes : [];
+    var fan = t.allow_action && modes.length
+      ? '<div class="cl-fan"><span class="k">Fan</span>' + modes.map(function (m) {
+          var cur = String(a.fan_mode || '').toLowerCase() === String(m).toLowerCase();
+          return '<button class="t-btn cl-fanbtn' + (cur ? ' is-cur' : '') +
+            '" data-act="ha" data-entity="' + esc(t.entity) + '" data-action="set_fan_mode" data-value="' +
+            esc(m) + '" data-label="' + esc(fanLabel(m)) + '" aria-pressed="' + cur + '">' +
+            esc(fanLabel(m)) + '</button>';
+        }).join('') + '</div>'
+      : '';
     var pow = t.allow_action
       ? '<button class="t-btn cl-pow" data-act="ha" data-entity="' + esc(t.entity) +
         '" data-action="' + (on ? 'turn_off' : 'turn_on') + '" data-label="' +
@@ -4337,7 +4347,14 @@
           step('+', sp + 1) + '</div>'
         : '<div class="cl-set"><div class="cl-sp"><div class="v mono">' + esc(sp) +
           '°</div><div class="k">Set to</div></div></div>') +
-      '<div class="cl-act">' + pow + '</div></div>';
+      '<div class="cl-act">' + pow + '</div>' + fan + '</div>';
+  }
+
+  /* Sensibo fan modes come through as low, medium_high, auto … */
+  function fanLabel(m) {
+    var k = String(m || '').toLowerCase();
+    return { medium_high: 'Med-high', medium_low: 'Med-low', medium: 'Med' }[k] ||
+      capitalise(k.replace(/_/g, ' '));
   }
 
   function climateSheetHtml() {
@@ -4348,8 +4365,7 @@
     return (D.ha && D.ha.available === false
       ? '<div class="note">Home Assistant is offline — this is the last it told us.</div>' : '') +
       '<div class="cl-list">' + list.map(climateRow).join('') + '</div>' +
-      '<p class="muted2 cl-foot">Temperature changes go straight through. ' +
-      'Turning a room on or off asks twice.</p>';
+      '<p class="muted2 cl-foot">Every tap goes straight through.</p>';
   }
 
   function openClimateSheet() {
@@ -7809,6 +7825,12 @@
         if (attr === 'percentage' && t.attrs.percentage > 0) { t.attrs.on = true; t.state = 'on'; }
         render();
       }
+    } else if (action === 'set_fan_mode') {   // light the new speed at once
+      if (t && t.attrs) {
+        t.attrs.fan_mode = btn.dataset.value;
+        holdValue(t.entity, 'fan_mode', t.attrs.fan_mode);
+        render();
+      }
     } else if (action === 'select_source' || action === 'play_shuffled' || action === 'launch_app') {
       /* Shared by Sonos favourites and the TV app picker — both slots are set
          unconditionally and each consumer (startingSource/tvStartingSource)
@@ -10817,15 +10839,18 @@
          read-outs and the whole-house sheet carries the controls. */
       {
         entity: 'climate.living_sensibo', label: 'Living', type: 'climate', allow_action: true,
-        state: 'cool', attrs: { current_temp: 24.5, setpoint: 23, hvac_mode: 'cool' }
+        state: 'cool', attrs: { current_temp: 24.5, setpoint: 23, hvac_mode: 'cool',
+          fan_mode: 'medium', fan_modes: ['quiet', 'low', 'medium', 'high', 'auto'] }
       },
       {
         entity: 'climate.master_sensibo', label: 'Master bed', type: 'climate', allow_action: true,
-        state: 'heat', attrs: { current_temp: 19.2, setpoint: 21, hvac_mode: 'heat' }
+        state: 'heat', attrs: { current_temp: 19.2, setpoint: 21, hvac_mode: 'heat',
+          fan_mode: 'auto', fan_modes: ['low', 'medium', 'high', 'auto'] }
       },
       {
         entity: 'climate.study_sensibo', label: 'Study', type: 'climate', allow_action: true,
-        state: 'off', attrs: { current_temp: 22.8, setpoint: 24, hvac_mode: 'off' }
+        state: 'off', attrs: { current_temp: 22.8, setpoint: 24, hvac_mode: 'off',
+          fan_mode: 'low', fan_modes: ['low', 'medium', 'high', 'auto'] }
       },
       {
         entity: 'cover.bedroom_curtains', label: 'Curtains', type: 'cover', allow_action: true,
@@ -11826,6 +11851,7 @@
         if (tile.type === 'fan' || tile.type === 'tv') tile.attrs.on = false;
       }
       else if (body.action === 'set_temperature') tile.attrs.setpoint = Number(body.value);
+      else if (body.action === 'set_fan_mode') tile.attrs.fan_mode = String(body.value);
       /* the Dyson: speed steps switch it on, oscillation is independent */
       else if (body.action === 'set_percentage') {
         tile.attrs.percentage = Math.max(0, Math.min(100, Number(body.value) || 0));

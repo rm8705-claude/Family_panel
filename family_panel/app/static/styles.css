@@ -4371,6 +4371,10 @@ select.inp {
 }
 
 .t-btn.cl-pow { min-width: 8rem; min-height: var(--tap-lg); }
+.cl-fan { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.cl-fan .k { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted2, inherit); margin-right: 0.25rem; }
+.t-btn.cl-fanbtn { min-height: var(--tap, 2.75rem); min-width: 4.5rem; padding: 0 0.9rem; }
+.t-btn.cl-fanbtn.is-cur { background: var(--hero); border-color: var(--hero); color: var(--card-2); font-weight: 700; }
 .cl-ro { font-size: 0.8125rem; }
 .cl-foot { font-size: 0.8125rem; margin-top: 1rem; }
 

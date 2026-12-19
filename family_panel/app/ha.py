@@ -314,7 +314,11 @@ def tile_shape(tile: dict, cached: dict | None) -> dict:
     elif ttype == "climate":
         out["attrs"] = {"current_temp": attrs.get("current_temperature"),
                         "setpoint": attrs.get("temperature"),
-                        "hvac_mode": state}
+                        "hvac_mode": state,
+                        # Sensibo: low / medium / high / auto / quiet / strong,
+                        # whichever the unit supports — the sheet's fan row
+                        "fan_mode": attrs.get("fan_mode"),
+                        "fan_modes": attrs.get("fan_modes") or []}
     elif ttype == "media":
         out["attrs"] = {"title": attrs.get("media_title"),
                         "artist": attrs.get("media_artist"),
@@ -421,6 +425,9 @@ ACTIONS = {
                             lambda v: {"temperature": float(v)}),
         "turn_on": ("climate", "turn_on", lambda v: {}),
         "turn_off": ("climate", "turn_off", lambda v: {}),
+        # v = one of the entity's own fan_modes
+        "set_fan_mode": ("climate", "set_fan_mode",
+                         lambda v: {"fan_mode": str(v)}),
     },
     "switch": {
         "turn_on": ("switch", "turn_on", lambda v: {}),

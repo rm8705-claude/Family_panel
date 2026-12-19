@@ -12,7 +12,8 @@ def test_tile_shape_per_type():
         {"state": "cool", "attributes": {"current_temperature": 26.5,
                                          "temperature": 23.0}})
     assert climate["attrs"] == {"current_temp": 26.5, "setpoint": 23.0,
-                                "hvac_mode": "cool"}
+                                "hvac_mode": "cool", "fan_mode": None,
+                                "fan_modes": []}
     assert climate["allow_action"] is True
 
     media = ha.tile_shape(
@@ -456,3 +457,28 @@ def test_play_shuffled_action_routes_for_media_tiles(client, monkeypatch):
                                             "action": "play_shuffled", "value": "Road Trip"})
     assert r.status_code == 200
     assert got == [("media_player.lounge", "Road Trip")]
+
+
+def test_sensibo_fan_mode_reaches_ha(monkeypatch):
+    shaped = ha.tile_shape(
+        {"entity": "climate.living", "type": "climate", "allow_action": True},
+        {"state": "cool", "attributes": {"fan_mode": "medium",
+                                         "fan_modes": ["low", "medium", "high", "auto"]}})
+    assert shaped["attrs"]["fan_mode"] == "medium"
+    assert shaped["attrs"]["fan_modes"] == ["low", "medium", "high", "auto"]
+
+    sent = {}
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+    def post(url, headers=None, json=None, timeout=None):
+        sent["url"], sent["json"] = url, json
+        return R()
+
+    monkeypatch.setattr(ha, "_api_base", lambda: ("http://ha/api", "t"))
+    monkeypatch.setattr(ha.requests, "post", post)
+    ha.call_action("climate.living", "set_fan_mode", "high")
+    assert sent["url"].endswith("/services/climate/set_fan_mode")
+    assert sent["json"] == {"entity_id": "climate.living", "fan_mode": "high"}
