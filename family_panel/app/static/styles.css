@@ -6549,6 +6549,7 @@ html[data-look="studio"] .evx-tile.is-best { box-shadow: inset 0 0 0 2px var(--o
 .evr-v.is-warn { color: var(--warn); }
 .evr-r { font-size: 0.9375rem; color: var(--ink-2); text-align: right; }
 .evr-r:empty { display: none; }
+.evr-sub { display: block; margin-top: 0.25rem; font-size: 0.875rem; color: var(--ink-2); }
 @media (max-width: 700px) {
   .evr-row { grid-template-columns: minmax(0, 1fr) auto; }
   .evr-k { grid-column: 1 / -1; }

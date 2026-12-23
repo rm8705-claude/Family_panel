@@ -4916,9 +4916,16 @@
      like temperature, so aircon nights count) leaves room for a slow charge */
   function overnightOffer(e, opt) {
     if (!opt || !opt.hours) return 'Car: not tonight — next charge ' + schedTxt(e.car_schedule);
-    return 'Car: OK overnight on the battery — ' + opt.amps + ' A ' +
-      (opt.all_night ? 'all night' : 'for ~' + hrsTxt(opt.hours) + ', stop by ' + fmtTime(opt.stop_by)) +
+    return 'Car: ' + carNightTxt(opt.amps, opt.all_night, opt.hours, opt.stop_by) +
       (opt.pct != null ? ' (+' + opt.pct + '%)' : '');
+  }
+
+  /* The car overnight only ever gets what the house won't need: say so, or
+     "6 A for 2 h" next to "lasts the night" reads like a contradiction. */
+  function carNightTxt(amps, allNight, hours, stopBy) {
+    if (allNight) return amps + ' A all night — the battery still lasts';
+    return amps + ' A for ~' + hrsTxt(hours) + (stopBy ? ' (stop by ' + fmtTime(stopBy) + ')' : '') +
+      ' — that uses up tonight’s spare';
   }
 
   function carWindowTxt(e, o) {
@@ -4927,7 +4934,7 @@
     if (!w && nowMins() >= mins(end) && o && o.tonight) {
       var t = o.tonight;
       return t.amps == null ? 'Car: not tonight — next charge ' + schedTxt(e.car_schedule) + ' tomorrow'
-        : 'Car: OK overnight on the battery — ' + t.amps + ' A ' + (t.all_night ? 'all night' : 'for ~' + hrsTxt(t.hours));
+        : 'Car: ' + carNightTxt(t.amps, t.all_night, t.hours);
     }
     if (!w) {
       return nowMins() < mins(String(e.car_schedule).split('-')[1]) && nowMins() >= mins(String(e.car_schedule).split('-')[0])
@@ -4968,7 +4975,9 @@
         return [/don’t|unplug/i.test(w) ? 'warn' : '', w.charAt(0).toUpperCase() + w.slice(1)];
       }
       var t = o.tonight || {};
-      return t.amps == null ? ['', 'Not tonight'] : ['', t.amps + ' A tonight' + (t.all_night ? ', all night' : ' for ~' + hrsTxt(t.hours))];
+      if (t.amps == null) return ['', 'Not tonight'];
+      var cn = carNightTxt(t.amps, t.all_night, t.hours);
+      return ['', cn.charAt(0).toUpperCase() + cn.slice(1)];
     }
     if (e.free_now) return ['ok', 'Free power until ' + fmtTime(e.free_until) + ' · ' + e.suggest + ' A'];
     if (e.detected) {
@@ -4979,8 +4988,21 @@
     if (!sug || !sug.hours) {
       return ['', 'Not tonight' + (e.car_schedule ? ' · next ' + schedTxt(e.car_schedule) : '')];
     }
-    return ['ok', 'OK tonight: ' + sug.amps + ' A ' + (sug.all_night ? 'all night' : 'until ' + fmtTime(sug.stop_by)) +
-      (sug.pct != null ? ' (+' + sug.pct + '%)' : '')];
+    var cs = carNightTxt(sug.amps, sug.all_night, sug.hours, sug.stop_by);
+    return ['ok', cs.charAt(0).toUpperCase() + cs.slice(1) + (sug.pct != null ? ' (+' + sug.pct + '%)' : '')];
+  }
+
+  /* energy.night_patterns tags ("Avg +21%", "Weekends +45%", "12am–1am +0.4
+     kWh") as one plain sentence under the last-night line */
+  function patternsTxt(pats) {
+    var bits = (pats || []).map(function (p) {
+      var m;
+      if ((m = /^Avg ([+-]\d+)%$/.exec(p))) return m[1] + '% on average';
+      if ((m = /^(Weekends|Warm nights) ([+-]\d+)%$/.exec(p))) return m[2] + '% on ' + m[1].toLowerCase();
+      if ((m = /^(\S+) ([+-][\d.]+) kWh$/.exec(p))) return 'worst ' + m[1];
+      return p;
+    });
+    return bits.length ? 'The house usually uses more than planned: ' + bits.join(', ') : '';
   }
 
   function evPlanHtml() {
@@ -5005,12 +5027,14 @@
     }
     var n = e.last_night, pats = e.patterns || [];
     if (n && n.enough_data && n.left_planned_kwh != null && n.left_kwh != null) {
-      rows.push(['Last night', '', n.left_planned_kwh.toFixed(1) + ' kWh expected, ' + n.left_kwh.toFixed(1) + ' left',
-        esc(pats.join(' · '))]);
+      rows.push(['Last night', n.left_kwh < n.left_planned_kwh - 1 ? 'warn' : '',
+        'Planned ' + n.left_planned_kwh.toFixed(1) + ' kWh left by morning, had ' + n.left_kwh.toFixed(1) +
+        (n.car_kwh >= 0.5 ? ' (the car took ' + n.car_kwh.toFixed(1) + ')' : ''), '', patternsTxt(pats)]);
     }
     return '<div class="ev-plan evr">' + rows.map(function (r) {
       return '<div class="evr-row"><span class="evr-k">' + esc(r[0]) + '</span>' +
-        '<span class="evr-v' + (r[1] ? ' is-' + r[1] : '') + '">' + esc(r[2]) + '</span>' +
+        '<span class="evr-v' + (r[1] ? ' is-' + r[1] : '') + '">' + esc(r[2]) +
+        (r[4] ? '<span class="evr-sub">' + esc(r[4]) + '</span>' : '') + '</span>' +
         '<span class="evr-r">' + r[3] + '</span></div>';
     }).join('') + '</div>';
   }
