@@ -25,6 +25,7 @@ whether it can stay on all night, until when, or not at all. OVO's Free 3
 Everything is advice: the charger can't be driven.
 """
 import logging
+import math
 import time
 from datetime import datetime, timedelta
 from statistics import median
@@ -60,11 +61,24 @@ def ev_kw(amps: int, config: dict | None = None) -> float:
     return amps * float((config or {}).get("ev_volts") or VOLTS) / 1000
 
 
-def _capacity(config: dict) -> float:
+CAL_KEY = "energy:calibration"   # what calibrate() learned from this house's own nights
+
+
+def _calibration() -> dict:
+    return db.get_json_setting(CAL_KEY) or {}
+
+
+def _capacity_cfg(config: dict) -> float:
     try:
         return float(config.get("battery_kwh") or 30)
     except (TypeError, ValueError):
         return 30.0
+
+
+def _capacity(config: dict) -> float:
+    """The battery's size: the option, corrected by what a percent has
+    actually been delivering at night once that has been measured."""
+    return _capacity_cfg(config) * float(_calibration().get("cap") or 1.0)
 
 
 def _reserve(config: dict) -> float:
@@ -164,9 +178,40 @@ def find_stretches(rows: list, config: dict | None = None) -> list[dict]:
     return found_list
 
 
+CAR_LOG_KEY = "energy:car_log"   # [[since, off], ...] as told on the car sheet
+CAR_LOG_KEEP = 200
+
+
+def _told_plugged() -> list[tuple[str, str]]:
+    """When the household has said the car was plugged in, as UTC strings."""
+    out = [(a, b) for a, b in (db.get_json_setting(CAR_LOG_KEY) or []) if a and b]
+    st = db.get_json_setting("energy:car") or {}
+    if st.get("plugged") and st.get("since"):
+        out.append((st["since"], "9999"))
+    return out
+
+
+def car_loads(rows: list, config: dict | None = None) -> dict:
+    """{ts: kW} the car took — only stretches that are surely the car. An
+    aircon can step up by exactly one charger setting and hold it, and
+    calling that "the car" drops real house use out of the usual. So with a
+    charging schedule set, a stretch counts when it's mostly inside the
+    schedule or the household said the car was plugged in; anything else
+    stays house load. Without a schedule there's only the shape to go on."""
+    sch, told, out = car_schedule(config or {}), _told_plugged(), {}
+    for st in find_stretches(rows, config):
+        ts = st["ts"]
+        sure = sch is None or any(a <= ts[-1] and ts[0] <= b for a, b in told) or \
+            sum(_wrap_in(_local(x), sch) for x in ts) * 2 > len(ts)
+        if sure:
+            for x in ts:
+                out[x] = ev_kw(st["amps"], config)
+    return out
+
+
 def ev_stretches(rows: list, config: dict | None = None) -> set:
-    """The timestamps that belong to any car-charging stretch."""
-    return {ts for st in find_stretches(rows, config) for ts in st["ts"]}
+    """The timestamps that surely belong to the car."""
+    return set(car_loads(rows, config))
 
 
 
@@ -230,6 +275,50 @@ def night_coverage(rows: list) -> set:
     return {d for d, ss in slots.items() if len(ss) >= need}
 
 
+def _night_means(rows: list, car: dict) -> dict:
+    """{(evening, slot): (weekend?, mean kW)} for the overnight half-hours,
+    the car's share taken off."""
+    acc = {}
+    for r in rows:
+        if r["load_w"] is None:
+            continue
+        t = _local(r["ts"])
+        if t.hour in NIGHT_HOURS:
+            acc.setdefault((_night_of(t), _slot(t)), [_weekend(t), []])[1].append(
+                max(0.0, r["load_w"] / 1000 - car.get(r["ts"], 0.0)))
+    return {k: (w, sum(v) / len(v)) for k, (w, v) in acc.items()}
+
+
+CORE_SLOTS = [s % 48 for s in range(42, 58)]     # 9 pm to 5 am
+
+
+def _night_profile(nm: dict, nights: set, q: float) -> dict:
+    """The load to PLAN on: {(weekend?, slot): kW} and {slot: kW}. The shape
+    is the average of those nights; its size is set so the whole night comes
+    to the q-th of their totals. (Taking the middle of each half-hour and
+    adding those up loses any load that cycles: an aircon on 40 % of the
+    time is "off" in the middle of every half-hour.)"""
+    by, wk = {}, {}
+    for (d, sl), (w, kw) in nm.items():
+        if d in nights:
+            by.setdefault(sl, []).append(kw)
+            wk.setdefault((w, sl), []).append(kw)
+    prof = {sl: sum(v) / len(v) for sl, v in by.items() if len(v) >= 2}
+    prof.update({k: sum(v) / len(v) for k, v in wk.items() if len(v) >= 2})
+    ratios = []
+    for d in nights:
+        got = want = n = 0
+        for sl in CORE_SLOTS:
+            w, kw = nm.get((d, sl), (None, None))
+            e = prof.get((w, sl), prof.get(sl))
+            if kw is not None and e is not None:
+                got, want, n = got + kw, want + e, n + 1
+        if n >= 12 and want > 0:
+            ratios.append(got / want)
+    size = _q(ratios, q) if q > 0.5 else median(ratios) if ratios else 1.0
+    return {k: v * size for k, v in prof.items()}
+
+
 def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
              nights: set | None = None, rows: list | None = None) -> dict:
     """{(weekday, slot): kW} median house load, and {slot: kW} for any day —
@@ -243,8 +332,7 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
     covered = night_coverage(rows)
     use_nights = (nights & covered) if nights else covered
     first = first_car_date(config)
-    car = ev_stretches([r for r in rows if first and _local(r["ts"]).strftime("%Y-%m-%d") >= first],
-                       config) if first else set()
+    car = car_loads([r for r in rows if _local(r["ts"]).strftime("%Y-%m-%d") >= first], config) if first else {}
     # The last hour is what's being judged against "normal", so it can't be
     # part of normal — a car on right now would otherwise look usual.
     cutoff = db.to_utc_iso((now - timedelta(hours=1)).astimezone(db.UTC))
@@ -265,7 +353,10 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
             by_wk.setdefault(wk, []).append(r["load_w"] / 1000)
             wk_dates.setdefault(wk, set()).add(_night_of(t))
     # a weekday half-hour is trusted once it has been seen on two days or more
-    return {"day": {k: median(v) for k, v in by_day.items() if len(v) >= 3 and len(day_dates[k]) >= 2},
+    nm = _night_means([r for r in rows if r["ts"] < cutoff], car)
+    return {"plan": _night_profile(nm, use_nights, NIGHT_Q if nights else NIGHT_Q_ALL),
+            "day_mean": {k: sum(v) / len(v) for k, v in by_day.items() if len(v) >= 3 and len(day_dates[k]) >= 2},
+            "day": {k: median(v) for k, v in by_day.items() if len(v) >= 3 and len(day_dates[k]) >= 2},
             "slot": {k: median(v) for k, v in by_slot.items() if v},
             "night": {k: _q(v, NIGHT_Q if nights else NIGHT_Q_ALL) for k, v in by_night.items()
                       if len(v) >= 3 and len(night_dates[k]) >= 2},
@@ -275,7 +366,9 @@ def baseline(now: datetime, weeks: int = 8, config: dict | None = None,
 
 
 def normal_kw(base: dict, when: datetime) -> float | None:
-    """Usual load at `when`: overnight, from nights like tonight (similar
+    """The TYPICAL load at `when` (middle readings) — what a jump is judged
+    against when looking for the car. Planning uses _kw_at, which counts
+    loads that come and go. Typical is: overnight, from nights like tonight (similar
     temperature — the bedroom aircons) when there are some; else that
     weekday's half-hour; else that half-hour on any day."""
     if when.hour in NIGHT_HOURS:
@@ -530,9 +623,75 @@ def dull_tomorrow(fc: dict | None, now: datetime, morning: datetime | None = Non
 DEFAULT_KW = 1.0
 
 
+LIVE_TAU_H = 3.0             # how slowly the load right now fades back to the usual
+LIVE_TAU_HI_H = 8.0          # ... in the cautious version: a hot night stays hot
+BUFFER = {"lo": 0.85, "mid": 1.0, "hi": 1.25}      # until calibrate() has measured it
+
+
 def _kw_at(base: dict, t: datetime) -> float:
-    kw = normal_kw(base, t)
-    return DEFAULT_KW if kw is None else kw
+    """The house load to plan on at t: the average of nights like this one
+    (or of that weekday's half-hour), sized by base["scale"], plus what the
+    house is drawing over its usual right now (base["live"]), fading out."""
+    kw = None
+    if t.hour in NIGHT_HOURS:
+        prof = base.get("plan") or {}
+        kw = prof.get((_weekend(t), _slot(t)), prof.get(_slot(t)))
+        if kw is not None:
+            kw *= base.get("scale", 1.0)
+    if kw is None:
+        kw = (base.get("day_mean") or {}).get((t.weekday(), _slot(t)))
+    if kw is None:
+        kw = normal_kw(base, t)
+    if kw is None:
+        kw = DEFAULT_KW
+    live = base.get("live")
+    if live and t >= live["at"]:
+        kw = max(0.3 * kw, kw + live["kw"] * math.exp(-(t - live["at"]).total_seconds() / 3600 / live["tau"]))
+    return kw
+
+
+def _variant(base: dict, which: str) -> dict:
+    """The same night three ways: "mid" (expected), "hi" (a heavy one — what
+    the car's share is worked out on) and "lo" (a light one). The sizes come
+    from how this house's past nights compared with the plan."""
+    cal = _calibration()
+    out = {**base, "scale": float(cal.get(which) or BUFFER[which])}
+    live = base.get("live")
+    if live:
+        kw = max(0.0, live["kw"]) if which == "hi" else live["kw"]
+        out["live"] = {**live, "kw": kw,
+                       "tau": LIVE_TAU_HI_H if which == "hi" else float(cal.get("tau") or LIVE_TAU_H)}
+    return out
+
+
+def live_extra(config: dict, base: dict, now: datetime, seen: dict | None) -> dict | None:
+    """What the house is drawing over (or under) its usual, averaged over the
+    last hour so a cycling aircon or a kettle doesn't swing it, the car taken
+    off. Under the usual counts half: a quiet hour is a weaker promise than a
+    busy one is a warning."""
+    rows = [r for r in _rows(now - timedelta(hours=4)) if r["load_w"] is not None]
+    car = car_loads(rows, config)
+    last = rows[-1]["ts"] if rows else None
+    for st in find_stretches(rows, config):
+        if st["ts"][-1] != last:             # a step that has since gone off: not running now
+            car.update({x: ev_kw(st["amps"], config) for x in st["ts"]})
+    since = db.to_utc_iso((now - timedelta(minutes=61)).astimezone(db.UTC))
+    now_ts = db.to_utc_iso(now.astimezone(db.UTC))
+    trust = seen and (seen.get("how") == "manual" or car_schedule(config) is None)
+    diff = []
+    for i, r in enumerate(rows):
+        if not since <= r["ts"] <= now_ts:
+            continue
+        kw = r["load_w"] / 1000
+        c = car.get(r["ts"], 0.0)
+        if not c and trust and i >= len(rows) - 3:
+            step = ev_kw(seen["amps"], config)
+            c = step if kw >= step else 0.0
+        diff.append(max(0.0, kw - c) - _kw_at({**base, "live": None}, _local(r["ts"])))
+    if len(diff) < 3:
+        return None
+    kw = sum(diff) / len(diff)
+    return {"at": now, "kw": kw if kw > 0 else kw / 2, "tau": LIVE_TAU_H}
 
 
 def house_need_kwh(base: dict, start: datetime, end: datetime,
@@ -766,6 +925,7 @@ def _tonight(config: dict, base: dict, fc, k, soc: float, at: datetime, until: d
     and the car setting that uses it."""
     cap, res = _capacity(config), _reserve(config)
     avail = max(0.0, (soc - res) / 100 * cap)
+    base = _variant(base, "hi")                # the car only gets what a heavy night leaves
     need = house_need_kwh(base, at, until, fc, k)
     spare = avail - need
     hours = max(0.0, (until - at).total_seconds() / 3600)
@@ -810,8 +970,9 @@ def tonight_plan(config: dict, base: dict, fc, k, soc: float | None, now: dateti
     has one; with the sun covering the house and no outlook, today's level
     held until the forecast sun drops below the usual load — a floor, the
     roof may add more), what the house usually takes from then until the
-    morning hand-over, and for each charger current whether the car can be
-    on all night or until when before tonight runs short."""
+    morning hand-over — expected, and on a heavy or a light night — and for
+    each charger current whether the car can be on all night or until when,
+    from what a heavy night would leave."""
     if soc is None:
         return None
     if ol and ol.get("evening"):
@@ -823,14 +984,19 @@ def tonight_plan(config: dict, base: dict, fc, k, soc: float | None, now: dateti
     at = min(max(at, now), until)
     cap, res = _capacity(config), _reserve(config)
     avail = max(0.0, (s - res) / 100 * cap)
-    need = house_need_kwh(base, at, until, fc, k)
-    spare = avail - need
-    out = {"from": _hhmm(at), "from_now": at <= now + timedelta(minutes=5), "until": _hhmm(until),
+    mid, hi, lo = (_variant(base, w) for w in ("mid", "hi", "lo"))
+    need = house_need_kwh(mid, at, until, fc, k)
+    spare = avail - max(need, house_need_kwh(hi, at, until, fc, k))
+    ends = {w: _runs_out(b, fc, k, avail, 0, config, at, until) for w, b in
+            (("mid", mid), ("hi", hi), ("lo", lo))}
+    # lasts: even on a heavy night. maybe: on the expected one. short: neither.
+    state = "lasts" if spare >= 0 else "maybe" if not ends["mid"] else "short"
+    out = {"state": state, "early": _hhmm(ends["hi"]) if ends["hi"] else None,
+           "late": _hhmm(ends["lo"]) if ends["lo"] else None,
+           "left_kwh": round(max(0.0, avail - need), 1),
+           "from": _hhmm(at), "from_now": at <= now + timedelta(minutes=5), "until": _hhmm(until),
            "soc": round(s), "basis": basis, "spare_kwh": round(spare, 1), "need_kwh": round(need, 1),
-           "runs_out": None, "cars": []}
-    if spare < 0:
-        ro = _runs_out(base, fc, k, avail, 0, config, at, until)
-        out["runs_out"] = _hhmm(ro) if ro else None
+           "runs_out": _hhmm(ends["mid"]) if ends["mid"] else None, "cars": []}
     hours = max(0.0, (until - at).total_seconds() / 3600)
     for a in _cfg_amps(config):
         draw = ev_kw(a, config) / INVERTER_EFF
@@ -1279,6 +1445,14 @@ def car_by_end(config: dict, soc: float | None, amps: int, now: datetime) -> dic
             "full": soc is not None and soc + kwh / usable * 100 >= 99.5}
 
 
+def _log_plugged(st: dict, stamp: str) -> None:
+    """Keep when the car was said to be on, so those hours can be told from
+    an aircon's later."""
+    if st.get("plugged") and st.get("since"):
+        log_ = db.get_json_setting(CAR_LOG_KEY) or []
+        db.set_json_setting(CAR_LOG_KEY, (log_ + [[st["since"], stamp]])[-CAR_LOG_KEEP:])
+
+
 def set_car(config: dict, plugged: bool | None = None, amps: int | None = None,
             soc: int | None = None, now: datetime | None = None) -> dict:
     now = now or datetime.now(db.LOCAL_TZ)
@@ -1292,8 +1466,10 @@ def set_car(config: dict, plugged: bool | None = None, amps: int | None = None,
         a = int(amps) if amps is not None else int(st.get("amps") or max(_cfg_amps(config)))
         if a not in _cfg_amps(config):
             raise ValueError(f"amps must be one of {_cfg_amps(config)}")
+        _log_plugged(st, stamp)
         st.update(plugged=True, amps=a, since=stamp, off_at=None)
     elif plugged is False:
+        _log_plugged(st, stamp)
         st.update(plugged=False, since=None, off_at=stamp)
     if soc is not None:
         soc = int(soc)
@@ -1447,7 +1623,10 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         db.set_json_setting(FIRST_CAR_KEY, {"date": now.strftime("%Y-%m-%d")})
     if amps_now is None and seen:
         amps_now = seen["amps"]
-    fc_until = forecast_takeover(base, fc, k, now, morning)
+    base_day = base                          # the outlook has its own nowcast
+    base = {**base, "live": live_extra(config, base, now, seen)}
+    mid, hi = _variant(base, "mid"), _variant(base, "hi")
+    fc_until = forecast_takeover(base_day, fc, k, now, morning)
     if fc_until is not None and fc_until <= now + timedelta(minutes=5):
         fc_until = None          # the forecast says it's covered, the meters say it isn't
     usual_until = solar_takes_over(now, sunrise, sunrises)
@@ -1489,8 +1668,9 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
 
     cap, res = _capacity(config), _reserve(config)
     avail = max(0.0, (soc - res) / 100 * cap)
-    need = house_need_kwh(base, now, until, fc, k)
-    spare = avail - need
+    need = house_need_kwh(mid, now, until, fc, k)
+    left_mid = avail - need
+    spare = avail - max(need, house_need_kwh(hi, now, until, fc, k))   # after the buffer
     out.update(available_kwh=round(avail, 1), house_kwh=round(need, 1), spare_kwh=round(spare, 1),
                capacity_kwh=cap, reserve_pct=res)
     if not _check:
@@ -1498,7 +1678,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         hrs, t = [], now
         while t < until:
             nxt = min(until, (t + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0))
-            hrs.append({"h": t.hour, "kwh": round(house_need_kwh(base, t, nxt, fc, k), 2)})
+            hrs.append({"h": t.hour, "kwh": round(house_need_kwh(mid, t, nxt, fc, k), 2)})
             t = nxt
         out["need_by_hour"] = hrs
     # What the plan assumes, said out loud: the average the house is planned
@@ -1516,8 +1696,8 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     # Short of the hand-over even with no car: when the battery reaches its
     # reserve at the usual load — and, beside it, at the load right now (a
     # quiet night with the aircons off can be far from the usual one).
-    if spare < 0 and not free_now and not solar_now:
-        ro = _runs_out(base, fc, k, avail, 0, config, now, until)
+    if left_mid < 0 and not free_now and not solar_now:
+        ro = _runs_out(mid, fc, k, avail, 0, config, now, until)
         out["house_runs_out"] = _hhmm(ro) if ro else None
         if live_kw is not None and live_kw > 0.05:
             t_now = now + timedelta(hours=avail * INVERTER_EFF / live_kw)
@@ -1574,7 +1754,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
         out["caution_short"] = f"{t['day'].capitalize()} looks dull — the free {fw_txt} window is safer."
     def make():
         try:
-            return outlook(config, soc, now, base, rows, fc, k, seen, free_now, sunrise, sunrises,
+            return outlook(config, soc, now, base_day, rows, fc, k, seen, free_now, sunrise, sunrises,
                            rain_near=rain_near)
         except Exception as e:           # noqa: BLE001 - the plan stands without it
             log.warning("energy outlook: %s", e)
@@ -1585,6 +1765,9 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     out["tonight"] = tonight_plan(config, base, fc, k, soc, now, until, ol, solar_now)
     out["detected_how"] = (seen or {}).get("how")
     out["car_schedule"] = car_schedule(config)
+    cal = _calibration()
+    if cal.get("nights"):
+        out["check"] = {x: cal.get(x) for x in ("nights", "off_kwh", "old_off_kwh")}
     # filling the car: tonight's battery share is what's spare after the
     # house — from the sunset outlook in the day, the plan's own at night
     share = ol["tonight"]["spare_kwh"] if ol else spare
@@ -1603,7 +1786,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
             out["switch"] = (f"Free power: switch to {out['suggest']} A (unplug at the car, press the "
                              f"button, plug back in).")
         if not free_now and not solar_now and not out["afternoon_sun"] and not cur["all_night"]:
-            ro = _runs_out(base, fc, k, avail, amps_now, config, now, until)
+            ro = _runs_out(mid, fc, k, avail, amps_now, config, now, until)
             if ro:
                 out["runs_out"] = _hhmm(ro)
     return out
@@ -1616,6 +1799,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
 # measures what actually happened over the same stretch from its own
 # readings — the car kept separate — and the planner shows both. It's how
 # much to trust the advice, in numbers.
+MODEL = 2                        # the way nights are estimated; misses of an older one say nothing about it
 NIGHT_LOG_KEY = "energy:night_log"
 SNAPSHOT_AT = (20, 0)            # 8 pm
 NIGHT_LOG_KEEP = 30
@@ -1644,7 +1828,7 @@ def snapshot_tonight(config: dict, attrs: dict, now: datetime | None = None,
         until += timedelta(days=1)
     cap = _capacity(config)
     soc = attrs.get("battery_pct")
-    entry = {"night": night, "from": db.to_utc_iso(now.astimezone(db.UTC)),
+    entry = {"night": night, "model": MODEL, "from": db.to_utc_iso(now.astimezone(db.UTC)),
              "until": db.to_utc_iso(until.astimezone(db.UTC)), "until_local": p["until"],
              "predicted_kwh": p["house_kwh"], "night_temp": p.get("night_temp"),
              "basis": p.get("night_basis"), "weekend": _weekend(now),
@@ -1662,10 +1846,7 @@ def measure_night(entry: dict, config: dict | None = None) -> dict:
     """What the house (and, separately, the car) took over a logged stretch."""
     start, end = db.parse_utc(entry["from"]), db.parse_utc(entry["until"])
     rows = [r for r in _rows(start - timedelta(hours=1)) if r["ts"] < entry["until"]]
-    car_kw = {}
-    for st in find_stretches(rows, config):
-        for ts in st["ts"]:
-            car_kw[ts] = ev_kw(st["amps"], config)
+    car_kw = car_loads(rows, config)
     house = car = batt = 0.0
     n = 0
     by_hour: dict[int, float] = {}
@@ -1721,6 +1902,7 @@ def night_check(config: dict, now: datetime) -> dict:
             if e["predicted_kwh"] > 0 and a["cover"] >= CHECK_MIN_COVER else None,
             "left_planned_kwh": e.get("left_kwh"), "left_kwh": a.get("left_kwh"),
             "worst_hour": _worst_hour(e)}
+    good = [e for e in good if e.get("model") == MODEL]
     out["patterns"] = night_patterns(good)
     recent = good[-7:]
     if recent:
@@ -1730,6 +1912,109 @@ def night_check(config: dict, now: datetime) -> dict:
                                           for x in recent) / len(recent) * 100)
         out["check_nights"] = len(recent)
     return out
+
+
+# Once a day the panel replays its own past nights: at 9 pm on each, with
+# only what it knew by then, what would it have said the house needs until
+# 5 am — and what did it take? From the misses come the size of the
+# expected, heavy and light night and how long a busy evening tends to last.
+# The old sums (the middle of every half-hour, added up) are replayed beside
+# them, so the panel can show whether the new ones are really better.
+REPLAY_NIGHTS = 21
+REPLAY_MIN = 6
+REPLAY_TAUS = (1.5, 3.0, 6.0)
+
+
+def _delivered(rows: list, config: dict) -> float | None:
+    """What a full battery has really been giving the house, against the
+    battery_kwh option: load carried by the battery alone at night (no sun,
+    no grid) over the percent it cost. None without 4 good nights."""
+    nights = {}
+    for a, b in zip(rows, rows[1:]):
+        if None in (a["load_w"], a["battery_w"], a["soc"], b["soc"]):
+            continue
+        t = _local(a["ts"])
+        if not (t.hour >= 19 or t.hour < 4) or (a["pv_w"] or 0) > 50 or a["load_w"] < 100:
+            continue
+        if a["battery_w"] >= 0 or abs(-a["battery_w"] - a["load_w"]) > 0.15 * a["load_w"] + 50:
+            continue
+        h = (_local(b["ts"]) - t).total_seconds() / 3600
+        if 0 < h <= 0.15:
+            n = nights.setdefault(_night_of(t), [0.0, 0.0])
+            n[0] += a["load_w"] / 1000 * h
+            n[1] += a["soc"] - b["soc"]
+    got = [k / d * 100 / INVERTER_EFF for k, d in nights.values() if d >= 15]
+    if len(got) < 4:
+        return None
+    return max(0.7, min(1.05, median(got) / _capacity_cfg(config)))
+
+
+def replay(config: dict, now: datetime, rows: list | None = None) -> dict:
+    """The past nights through the old and the new sums."""
+    rows = rows if rows is not None else _rows(now - timedelta(weeks=8))
+    first = first_car_date(config)
+    late = [r for r in rows if first and _local(r["ts"]).strftime("%Y-%m-%d") >= first]
+    nm = _night_means(rows, car_loads(late, config))
+    old_car = {x for st in find_stretches(late, config) for x in st["ts"]}
+    old = {}                                    # the old way: raw readings by half-hour
+    for r in rows:
+        if r["load_w"] is not None and r["ts"] not in old_car:
+            t = _local(r["ts"])
+            if t.hour in NIGHT_HOURS:
+                old.setdefault((_night_of(t), _slot(t)), []).append(r["load_w"] / 1000)
+    have, fc = night_coverage(rows), _fc()
+    tonight, out = _night_of(now), []
+    for d in sorted((x for x in have if x < tonight), reverse=True):
+        if len(out) >= REPLAY_NIGHTS or not all((d, sl) in nm for sl in [40, 41] + CORE_SLOTS):
+            continue
+        before = {x for x in have if x < d}
+        if len(before) < 5:
+            break
+        sim, _, _ = similar_nights(fc, d, before)
+        use, q = sim or before, NIGHT_Q if sim else NIGHT_Q_ALL
+        prof = _night_profile(nm, use, q)
+        exp = lambda sl: prof.get((nm[(d, sl)][0], sl), prof.get(sl, DEFAULT_KW))
+        extra = sum(nm[(d, sl)][1] - exp(sl) for sl in (40, 41)) / 2
+        extra = extra if extra > 0 else extra / 2
+        new = {}
+        for tau in REPLAY_TAUS:
+            new[tau] = sum(max(0.3 * exp(sl), exp(sl) + extra * math.exp(-(i + 0.5) / 2 / tau))
+                           for i, sl in enumerate(CORE_SLOTS)) / 2 / INVERTER_EFF
+        was = 0.0
+        for sl in CORE_SLOTS:
+            v = [x for n in use for x in old.get((n, sl), [])]
+            was += (_q(v, q) if v else DEFAULT_KW) / 2 / INVERTER_EFF
+        out.append({"night": d, "new": new, "old": was,
+                    "actual": sum(nm[(d, sl)][1] for sl in CORE_SLOTS) / 2 / INVERTER_EFF})
+    return {"nights": out}
+
+
+def calibrate(config: dict, now: datetime | None = None) -> dict:
+    """Run the replay and keep what it says (see above)."""
+    now = now or datetime.now(db.LOCAL_TZ)
+    rows = _rows(now - timedelta(weeks=8))
+    ns = [n for n in replay(config, now, rows)["nights"] if n["actual"] > 0.5]
+    out = {"at": now.strftime("%Y-%m-%d"), "nights": 0, "cap": _delivered(rows, config)}
+    if len(ns) >= REPLAY_MIN:
+        avg = lambda xs: sum(xs) / len(xs)
+        tau = min(REPLAY_TAUS, key=lambda t: avg([abs(n["actual"] - n["new"][t]) for n in ns]))
+        ratio = [n["actual"] / n["new"][tau] for n in ns]
+        mid = max(0.6, min(1.6, median(ratio)))
+        out.update(
+            tau=tau, mid=round(mid, 3), nights=len(ns),
+            hi=round(max(mid * 1.1, min(2.2, _q(ratio, 0.85))), 3),
+            lo=round(min(mid * 0.95, max(0.5, _q(ratio, 0.15))), 3),
+            off_kwh=round(avg([abs(n["actual"] - n["new"][tau] * mid) for n in ns]), 1),
+            old_off_kwh=round(avg([abs(n["actual"] - n["old"]) for n in ns]), 1))
+    db.set_json_setting(CAL_KEY, out)
+    return out
+
+
+def calibrate_daily(config: dict, now: datetime | None = None) -> None:
+    now = now or datetime.now(db.LOCAL_TZ)
+    at = _calibration().get("at")
+    if at is None or (at != now.strftime("%Y-%m-%d") and 9 <= now.hour < 20):
+        calibrate(config, now)
 
 
 def _hour_misses(e: dict) -> dict[int, float]:

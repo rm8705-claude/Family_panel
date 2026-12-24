@@ -18,8 +18,12 @@ def fresh():
     db.set_json_setting(energy.FIRST_CAR_KEY, None)
     db.set_json_setting(energy.NIGHT_LOG_KEY, None)
     db.set_json_setting(energy.CAR_KEY, None)
+    db.set_json_setting(energy.CAL_KEY, None)
+    db.set_json_setting(energy.CAR_LOG_KEY, None)
     energy._OUTLOOK.update(at=float("-inf"), key=None, data=None)
     yield
+    db.set_json_setting(energy.CAL_KEY, None)
+    db.set_json_setting(energy.CAR_LOG_KEY, None)
     db.set_json_setting(energy.CAR_KEY, None)
     db.set_json_setting(energy.SOLAR_FC_KEY, None)
     db.set_json_setting(energy.FIRST_CAR_KEY, None)
@@ -575,7 +579,7 @@ def test_morning_check_waits_for_the_hand_over_and_needs_readings():
 def test_check_average_over_several_nights():
     log = []
     for d, pred, act in (("2026-11-30", 12.0, 13.2), ("2026-12-01", 12.0, 11.4), ("2026-12-02", 12.0, 12.6)):
-        log.append({"night": d, "from": "x", "until": d + "T19:00:00Z", "until_local": "06:30",
+        log.append({"night": d, "model": energy.MODEL, "from": "x", "until": d + "T19:00:00Z", "until_local": "06:30",
                     "predicted_kwh": pred, "actual": {"house_kwh": act, "car_kwh": 0, "battery_kwh": act,
                                                      "cover": 1.0}})
     db.set_json_setting(energy.NIGHT_LOG_KEY, log)
@@ -661,7 +665,7 @@ def test_car_on_with_a_low_battery_says_when_to_unplug():
     rows = energy._rows(now - timedelta(weeks=8))
     base = energy.baseline(now, config=CFG, rows=rows)
     k = energy.roof_factor(fc, now)
-    o = energy.outlook(CFG, 60, now, base, rows, fc, k, {"amps": 10}, False)
+    o = energy.outlook(CFG, 66, now, base, rows, fc, k, {"amps": 10}, False)
     car = o["car"]
     assert car["amps"] == 10 and car["soc"] < o["soc"]
     assert o["tonight"]["spare_kwh"] > 0.3          # without the car, tonight is covered
@@ -1063,7 +1067,7 @@ def test_weekend_nights_are_planned_from_weekend_nights():
 
 
 def _night(d, pred, act, weekend=False, temp=20, hours=None, act_hours=None):
-    return {"night": d, "from": "x", "until": d + "T19:00:00Z", "until_local": "06:30",
+    return {"night": d, "model": energy.MODEL, "from": "x", "until": d + "T19:00:00Z", "until_local": "06:30",
             "predicted_kwh": pred, "weekend": weekend, "night_temp": temp, "hours": hours or [],
             "actual": {"house_kwh": act, "car_kwh": 0, "battery_kwh": act, "cover": 1.0,
                        "hours": act_hours or {}}}
@@ -1206,3 +1210,97 @@ def test_tonight_with_nothing_spare_offers_no_car():
     n = p["tonight"]
     assert n["from_now"] is True and n["spare_kwh"] < 0.3
     assert all(c["car_kwh"] == 0 and not c["all_night"] for c in n["cars"])
+
+
+# ---- Dec 2026: "it said the battery would last the night. It didn't."
+
+SCHED = {**CFG, "car_schedule": "10:00-15:00", "ev_first_charge": "2026-11-01"}
+
+
+def _put(rows):
+    c = db.connect()
+    with c:
+        c.executemany("INSERT OR REPLACE INTO energy_samples(ts, load_w, pv_w, battery_w, soc) VALUES(?,?,?,?,?)",
+                      [(db.to_utc_iso(t.astimezone(db.UTC)), kw * 1000, 0, bat, soc) for t, kw, bat, soc in rows])
+
+
+def _cycling(now, days, on=2.0, bat=0, soc=70):
+    """0.5 kW, plus an aircon on 25 minutes in every 60 — a different 25 each night."""
+    t, out = now - timedelta(days=days), []
+    while t < now:
+        off = (t.toordinal() * 25) % 60
+        out.append((t, 0.5 + (on if (t.minute + off) % 60 < 25 else 0), bat, soc))
+        t += timedelta(minutes=5)
+    return out
+
+
+def test_a_cycling_aircon_counts_in_the_nights_total():
+    now = datetime(2026, 12, 9, 21, 0, tzinfo=db.LOCAL_TZ)
+    _put(_cycling(now, 21))
+    base = energy.baseline(now, config=CFG)
+    need = energy.house_need_kwh(base, now, now + timedelta(hours=8))
+    real = 8 * (0.5 + 2.0 * 25 / 60) / energy.INVERTER_EFF
+    assert abs(need - real) < real * 0.08            # the middle of each half-hour said ~4
+
+
+def test_an_aircon_the_size_of_a_charger_step_stays_house_load():
+    now = datetime(2026, 12, 9, 21, 0, tzinfo=db.LOCAL_TZ)
+    rows, t = [], now - timedelta(hours=3)
+    while t < now:
+        rows.append((t, 0.6 + (1.92 if t >= now - timedelta(hours=2) else 0), 0, 70))
+        t += timedelta(minutes=5)
+    _put(rows)
+    got = energy._rows(now - timedelta(hours=4))
+    assert energy.car_loads(got, SCHED) == {}
+    # unless the household said it was the car, then or since
+    db.set_json_setting(energy.CAR_LOG_KEY, [[db.to_utc_iso((now - timedelta(hours=2)).astimezone(db.UTC)),
+                                              db.to_utc_iso(now.astimezone(db.UTC))]])
+    assert len(energy.car_loads(got, SCHED)) > 20
+
+
+def test_pressing_unplugged_keeps_when_the_car_was_on():
+    a = datetime(2026, 12, 9, 18, 0, tzinfo=db.LOCAL_TZ)
+    energy.set_car(SCHED, plugged=True, amps=6, now=a)
+    energy.set_car(SCHED, plugged=False, now=a + timedelta(hours=3))
+    log = db.get_json_setting(energy.CAR_LOG_KEY)
+    assert len(log) == 1 and log[0][0] < log[0][1]
+
+
+def test_a_busy_house_right_now_changes_tonight():
+    """9 pm, 46 %, 3.5 kW against a usual 1 kW: it used to say it lasts."""
+    now = datetime(2026, 12, 9, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=1.0)
+    calm = energy.plan(SCHED, 80, now)["tonight"]
+    for m in range(5, 65, 5):
+        energy.record({"load_w": 3500, "pv_w": 0, "battery_w": -3500, "soc": 46}, now - timedelta(minutes=m))
+    n = energy.plan(SCHED, 46, now, load_w=3500, pv_w=0)["tonight"]
+    assert calm["state"] == "lasts" and calm["cars"][0]["car_kwh"] > 0
+    assert n["state"] == "short" and n["spare_kwh"] < 0
+    assert n["early"] >= "23:30" or n["early"] <= "00:30"       # flat out it's 11:55 pm
+    assert all(c["car_kwh"] == 0 for c in n["cars"])
+
+
+def test_the_car_just_unplugged_isnt_taken_for_a_busy_house():
+    now = datetime(2026, 12, 9, 21, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=1.0)
+    for m in range(5, 125, 5):
+        energy.record({"load_w": 1000 + (1920 if m > 15 else 0), "pv_w": 0, "battery_w": 0, "soc": 70},
+                      now - timedelta(minutes=m))
+    base = energy.baseline(now, config=SCHED)
+    assert abs(energy.live_extra(SCHED, base, now, None)["kw"]) < 0.15
+
+
+def test_the_replay_measures_itself_and_the_battery():
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=db.LOCAL_TZ)
+    rows, soc = [], 100.0
+    for t, kw, _, _ in _cycling(now, 21):
+        night = t.hour >= 18 or t.hour < 6
+        soc = max(0.0, soc - kw / 12 / 24 * 100) if night else 100.0     # 24 kWh delivered, not 28.5
+        rows.append((t, kw, -kw * 1000 if night else 0, soc))
+    _put(rows)
+    cal = energy.calibrate(CFG, now)
+    assert cal["nights"] >= 6 and cal["off_kwh"] < cal["old_off_kwh"]
+    assert cal["lo"] < cal["mid"] < cal["hi"]
+    assert abs(cal["cap"] - 24 / 28.5) < 0.03
+    assert abs(energy._capacity(CFG) - 30 * cal["cap"]) < 0.01
+    assert energy.plan(CFG, 80, now.replace(hour=21))["check"]["nights"] == cal["nights"]

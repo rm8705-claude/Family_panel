@@ -4505,8 +4505,14 @@
     var e = evNow();
     if (!e || e.available_kwh == null && !e.outlook) return null;
     var o = evOutlook(e);
+    if (o && o.low_at) return { tone: 'warn', run: 1, text: 'Runs out ~' + fmtTime(o.low_at) };
+    var n = tonightOf(e);
+    if (n && n.state) {
+      if (n.state === 'short') return { tone: 'warn', run: 1, text: 'Runs out ~' + fmtTime(n.runs_out || n.early) };
+      return n.state === 'maybe' ? { tone: 'warn', run: 1, text: 'Tonight is close' }
+        : { tone: 'ok', run: 1, text: 'Should last tonight' };
+    }
     if (o) {
-      if (o.low_at) return { tone: 'warn', run: 1, text: 'Runs out ~' + fmtTime(o.low_at) };
       if (o.tonight && o.tonight.runs_out) return { tone: 'warn', run: 1, text: 'Runs out ~' + fmtTime(o.tonight.runs_out) };
       return { tone: 'ok', run: 1, text: 'Lasts the night' };
     }
@@ -4978,11 +4984,21 @@
         ? 'Full by ~' + fmtTime(o.full_at) + ' · '
         : '~' + n.soc + '% at ' + fmtTime(n.from) + (n.basis === 'sun' && n.soc < 100 ? ' or more' : '') + ' · ';
     }
-    if (n.spare_kwh < 0) {
-      return ['warn', pre + 'runs out ~' + (n.runs_out ? fmtTime(n.runs_out) : 'before morning') +
-        ' at the usual use — the house will import till ' + fmtTime(n.until)];
+    var end = fmtTime(n.until), off = e.detected ? ' with the car off' : '';
+    if (n.state === 'short') return ['warn', pre + 'runs out ' + runsOutTxt(n) + off, 'Then the house buys from the grid until ' + end];
+    if (n.state === 'maybe') {
+      return ['warn', pre + 'could be close' + off,
+        'Should just reach ' + end + ', but on a heavy night it runs out from ~' + fmtTime(n.early)];
     }
-    return ['ok', pre + 'lasts till ' + fmtTime(n.until) + ' with ~' + Math.max(0, n.spare_kwh).toFixed(0) + ' kWh spare'];
+    return ['ok', pre + 'should last till ' + end + off,
+      '~' + Number(n.left_kwh || 0).toFixed(0) + ' kWh left on a usual night, ~' + Math.max(0, n.spare_kwh).toFixed(0) + ' on a heavy one'];
+  }
+
+  /* "between 11:30 pm and 2:00 am"; open-ended when a light night makes it */
+  function runsOutTxt(n) {
+    if (!n.late) return 'from ~' + fmtTime(n.early || n.runs_out);
+    if (n.early === n.late) return '~' + fmtTime(n.late);
+    return 'between ' + fmtTime(n.early) + ' and ' + fmtTime(n.late);
   }
 
   /* Can the car charge tonight on the battery, and at what current? */
@@ -4992,13 +5008,13 @@
     var cars = n.cars.slice().sort(function (x, y) { return x.amps - y.amps; });
     var start = n.from_now ? '' : ' from ' + fmtTime(n.from);
     if (n.spare_kwh <= 0.3) {
-      return ['warn', 'No — the house needs all of the battery tonight' +
+      return ['warn', 'No — the house may need all of the battery tonight' +
         (e.car_schedule ? ' · charge ' + schedTxt(e.car_schedule) + ' instead' : ''), ''];
     }
     var low = cars[0], top = cars[cars.length - 1];
     var put = function (c) {
       return 'Puts ~' + c.car_kwh.toFixed(1) + ' kWh in the car' + (c.pct != null ? ' (+' + c.pct + '%)' : '') +
-        ' and the house is still covered till ' + fmtTime(n.until) +
+        ' and still leaves enough for a heavy night in the house' +
         (e.car_schedule ? ' · override the car’s ' + schedTxt(e.car_schedule) + ' timer to start it' : '');
     };
     if (top.all_night) return ['ok', 'Yes — even ' + top.amps + ' A all night' + start, put(top)];
@@ -5059,7 +5075,7 @@
       if ((m = /^(\S+) ([+-][\d.]+) kWh$/.exec(p))) return 'worst ' + m[1];
       return p;
     });
-    return bits.length ? 'The house usually uses more than planned: ' + bits.join(', ') : '';
+    return bits.length ? 'House use against the plan: ' + bits.join(', ') : '';
   }
 
   function evPlanHtml() {
@@ -5071,7 +5087,7 @@
       var sl = saverLines(), night = sl && sl.night ? sl.night.replace(/^Battery /, '') : '';
       if (night) bt = [/runs (out|low)/i.test(night) ? 'warn' : 'ok', night.charAt(0).toUpperCase() + night.slice(1)];
     }
-    if (bt) rows.push(['Battery tonight', bt[0], cap1(bt[1]), '']);
+    if (bt) rows.push(['Battery tonight', bt[0], cap1(bt[1]), '', bt[2]]);
     var now = carNowRow(e, o), tn = carTonightRow(e), btn = carBtnHtml(e);
     if (now) { rows.push([now[0], now[1], now[2], btn]); btn = ''; }
     /* charging already at night: "Car now" has it, tonight is now */
@@ -5090,6 +5106,11 @@
       rows.push(['Last night', n.left_kwh < n.left_planned_kwh - 1 ? 'warn' : '',
         'Planned ' + n.left_planned_kwh.toFixed(1) + ' kWh left by morning, had ' + n.left_kwh.toFixed(1) +
         (n.car_kwh >= 0.5 ? ' (the car took ' + n.car_kwh.toFixed(1) + ')' : ''), '', patternsTxt(pats)]);
+    }
+    var ck = e.check;                          // energy.calibrate: past nights replayed
+    if (ck && ck.nights) {
+      rows.push(['How accurate', '', 'Out by ~' + Number(ck.off_kwh).toFixed(1) + ' kWh a night, on average', '',
+        'Checked against your last ' + ck.nights + ' nights. The old way was out by ~' + Number(ck.old_off_kwh).toFixed(1) + ' kWh']);
     }
     return '<div class="ev-plan evr">' + rows.map(function (r) {
       return '<div class="evr-row"><span class="evr-k">' + esc(r[0]) + '</span>' +
@@ -5199,7 +5220,7 @@
           '<span class="svs-u">' + u + '</span></span></div>';
       };
       var gk = f.exporting ? 'Grid out' : (f.importing ? 'Grid in' : 'Grid');
-      var bad = /runs (out|low)|reserve/i.test(p.night);
+      var bad = /runs (out|low)|reserve|close/i.test(p.night);
       host.innerHTML = '<div class="svs-row">' + st('Battery', pct != null ? pct : '–', '%') +
         st('Solar', kw(f.pv), 'kW') + st('House', kw(f.load), 'kW') +
         st(gk, f.exporting || f.importing ? kw(Math.abs(f.grid)) : '0.0', 'kW') + '</div>' +
@@ -11823,7 +11844,7 @@
           free_window: '11:00-14:00', car_schedule: '10:00-15:00', options: [], suggest: null,
           tomorrow: { ratio: 1.2, dull: false, day: 'tomorrow' },
           car: { plugged: false, soc: 73, by_end: { at: '15:00', day: 'tomorrow', soc: 89, added_pct: 16, km: 65, amps: 10, told: false } },
-          tonight: { from: '17:40', from_now: false, until: '05:15', soc: 100, basis: 'sun', spare_kwh: 4.2, need_kwh: 16.3,
+          tonight: { from: '17:40', from_now: false, until: '05:15', soc: 100, basis: 'sun', state: 'lasts', left_kwh: 8.1, early: null, late: null, spare_kwh: 4.2, need_kwh: 16.3,
             runs_out: null, cars: [
               { amps: 6, all_night: false, hours: 2.9, stop_by: '20:35', car_kwh: 4.0, pct: 6 },
               { amps: 8, all_night: false, hours: 2.2, stop_by: '19:50', car_kwh: 4.0, pct: 6 },
@@ -11832,6 +11853,16 @@
           last_night: { night: '2026-12-23', until: '05:15', predicted_kwh: 12.6, house_kwh: 15.1, car_kwh: 0.7,
             left_planned_kwh: 14.6, left_kwh: 11.2, enough_data: true, diff_pct: 20 } };
       }
+      /* ?evshort=1 / ?evmaybe=1: a night that won't, or might not, last */
+      if (Q.get('evshort') === '1' || Q.get('evmaybe') === '1') {
+        var sh = Q.get('evshort') === '1';
+        return { available: true, detected: false, soc: 41, available_kwh: 9.3, house_kwh: sh ? 13 : 8.6, spare_kwh: -3,
+          until: '05:15', until_reason: 'solar', free_window: '11:00-14:00', car_schedule: '10:00-15:00', options: [], suggest: null,
+          car: { plugged: false, soc: 73 }, check: { nights: 21, off_kwh: 2.1, old_off_kwh: 5.4 },
+          tonight: { from: '21:00', from_now: true, until: '05:15', soc: 41, basis: 'now', state: sh ? 'short' : 'maybe',
+            left_kwh: sh ? 0 : 0.7, spare_kwh: -3, runs_out: sh ? '00:45' : null, early: sh ? '23:40' : '03:20',
+            late: sh ? '02:10' : null, cars: [{ amps: 6, all_night: false, hours: 0, stop_by: null, car_kwh: 0, pct: 0 }] } };
+      }
       return { available: true, detected: true, amps_now: 8, soc: 64, available_kwh: 16.2, house_kwh: 9.8,
         spare_kwh: 6.4, reserve_pct: 10, until: '06:50', until_reason: 'solar', usual_until: '06:20',
         until_dir: 'later', forecast: true, days_learned: 56, live_days: 3, suggest: 6, runs_out: '04:40',
@@ -11839,7 +11870,7 @@
         same_energy_kwh: 6.1, surplus: null, night_temp: 23.4,
         tomorrow: { ratio: 0.4, dull: true, day: 'tomorrow' }, similar_nights: 9, similar_tol: 1.5,
         patterns: ['Avg +12%', 'Weekends +24%', '7pm–8pm +0.6 kWh'],
-        tonight: { from: '22:15', from_now: true, until: '06:50', soc: 64, basis: 'now', spare_kwh: 6.4, need_kwh: 9.8,
+        tonight: { from: '22:15', from_now: true, until: '06:50', soc: 64, basis: 'now', state: 'lasts', left_kwh: 9.2, early: null, late: null, spare_kwh: 6.4, need_kwh: 9.8,
           runs_out: null, cars: [
             { amps: 6, all_night: false, hours: 4.1, stop_by: '02:30', car_kwh: 5.9, pct: 8 },
             { amps: 8, all_night: false, hours: 3.0, stop_by: '01:15', car_kwh: 5.8, pct: 8 },

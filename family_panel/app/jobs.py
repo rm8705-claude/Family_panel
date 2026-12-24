@@ -364,6 +364,11 @@ def sample_energy(config: dict) -> None:
             return
         energy.record({"load_w": a.get("load_w"), "pv_w": a.get("pv_w"),
                        "battery_w": a.get("battery_w"), "soc": a.get("battery_pct")})
+        # once a day: check the night estimate against the nights that were
+        try:
+            energy.calibrate_daily(config)
+        except Exception as e:
+            log.warning("energy calibration failed: %s", e)
         # 8 pm: write down tonight's prediction, for the morning check
         try:
             import weather
