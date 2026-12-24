@@ -505,7 +505,13 @@ def notify(services, title: str, message: str, url: str | None = None, tag: str 
     if isinstance(services, str):
         services = [x.strip() for x in services.split(",")]
     base, token = _api_base()
-    data = {"push": {"interruption-level": "time-sensitive"}}
+    # iPhone: time-sensitive breaks through Focus. Android: high priority
+    # and ttl 0 so Doze doesn't hold it back, on its own channel ("Car")
+    # whose sound can be set in the phone's notification settings.
+    data = {"push": {"interruption-level": "time-sensitive"},
+            "priority": "high", "ttl": 0}
+    if tag:
+        data["channel"] = tag.capitalize()
     if url:
         data.update(url=url, clickAction=url)
     if tag:

@@ -913,6 +913,7 @@ def test_notify_sends_to_each_phone(monkeypatch):
     assert sent == ["notify.mobile_app_a", "notify.mobile_app_b"]
     assert calls[0][0] == "http://ha/api/services/notify/mobile_app_a"
     assert calls[0][1]["data"]["url"] == "http://x:8080" and calls[0][1]["data"]["tag"] == "car"
+    assert calls[0][1]["data"]["priority"] == "high" and calls[0][1]["data"]["channel"] == "Car"
     with pytest.raises(ValueError):
         ha.notify("notify.bad name", "T", "M")
 
