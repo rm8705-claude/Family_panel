@@ -137,6 +137,10 @@ def status(config: dict) -> dict:
         _players_direct.update(list=None)
         out["accounts"] = sources(config)
         out["ma_api"] = f"ok at {_ma['base']}"
+        if len(_spotify_accounts(_ma["providers"])) > 1:
+            owners = _ma.get("owners") or {}
+            out["accounts"] = [{**a, **({"plays_as_owner": bool(owners.get(a["id"]))}
+                                        if a["domain"] == "spotify" else {})} for a in out["accounts"]]
         # every streaming service MA has, working or not — "available: false"
         # is the usual reason for "media item could not be found"
         out["music_services"] = [
@@ -198,7 +202,7 @@ CONNECT_TIMEOUT = 2.5        # a dead address must fail fast, not eat the reques
 DOWN_RETRY_S = 300
 STREAMING = {"spotify": "Spotify", "ytmusic": "YouTube Music", "apple_music": "Apple Music",
              "tidal": "Tidal", "deezer": "Deezer", "qobuz": "Qobuz", "soundcloud": "SoundCloud"}
-_ma = {"base": None, "at": 0.0, "providers": None, "down_until": 0.0, "down_why": None}
+_ma = {"base": None, "at": 0.0, "providers": None, "owners": {}, "down_until": 0.0, "down_why": None}
 
 
 class MAUnavailable(Exception):
@@ -230,12 +234,12 @@ def _ma_reason(text: str) -> str:
     return f"Music Assistant said: {t[:180]}" if t else "Music Assistant turned it down"
 
 
-def _ma_post(base: str, config: dict, command: str, args: dict | None):
+def _ma_post(base: str, config: dict, command: str, args: dict | None, timeout: float = TIMEOUT):
     headers = {"Content-Type": "application/json"}
     tok = str(config.get("music_assistant_token") or "").strip()
     if tok:
         headers["Authorization"] = f"Bearer {tok}"
-    r = requests.post(f"{base}/api", headers=headers, timeout=(CONNECT_TIMEOUT, TIMEOUT),
+    r = requests.post(f"{base}/api", headers=headers, timeout=(CONNECT_TIMEOUT, timeout),
                       json={"message_id": "panel", "command": command, "args": args or {}})
     if r.status_code in (401, 403):
         raise MAUnavailable(f"Music Assistant at {base} wants a login token "
@@ -252,8 +256,10 @@ def _ma_post(base: str, config: dict, command: str, args: dict | None):
     return data
 
 
-def ma_api(config: dict, command: str, args: dict | None = None):
-    """One Music Assistant API command, on whichever address answers."""
+def ma_api(config: dict, command: str, args: dict | None = None, timeout: float | None = None):
+    """One Music Assistant API command, on whichever address answers. With a
+    `timeout` (a play order), a slow answer is raised as requests.ReadTimeout:
+    the order did arrive, so it mustn't be sent again to another address."""
     own = str(config.get("music_assistant_url") or "").strip().rstrip("/")
     # Known unreachable: say so at once rather than re-probing every address
     # on every request (that probing is what timed the panel out).
@@ -264,10 +270,12 @@ def ma_api(config: dict, command: str, args: dict | None = None):
     last = None
     for base in bases:
         try:
-            out = _ma_post(base, config, command, args)
+            out = _ma_post(base, config, command, args, *([timeout] if timeout else []))
             _ma.update(base=base, down_until=0.0, down_why=None)
             return out
         except (requests.ConnectionError, requests.Timeout) as e:
+            if timeout and isinstance(e, requests.ReadTimeout):
+                raise
             last = e
         except requests.HTTPError as e:     # something else on that port
             if e.response is None or e.response.status_code not in (404, 405):
@@ -340,7 +348,7 @@ def sources(config: dict) -> list[dict]:
     now = time.time()
     if _ma["providers"] is None or now - _ma["at"] > _CACHE_S:
         provs = ma_api(config, "providers") or []
-        _ma.update(providers=provs, at=now)
+        _ma.update(providers=provs, owners=_owners(config, provs), at=now)
     provs = [p for p in _ma["providers"] if isinstance(p, dict)
              and p.get("domain") in STREAMING and p.get("available", True) is not False]
     seen, out, names = {}, [], _names(config)
@@ -351,6 +359,39 @@ def sources(config: dict) -> list[dict]:
         out.append({"id": p.get("instance_id") or p["domain"],
                     "label": names.get(label.lower(), label), "domain": p["domain"]})
     return out
+
+
+def _spotify_accounts(provs) -> list[dict]:
+    return [p for p in provs or [] if isinstance(p, dict) and p.get("domain") == "spotify"]
+
+
+def _owners(config: dict, provs) -> dict:
+    """{account id: Music Assistant user who owns it}. Only looked up when
+    there are two or more Spotify logins to tell apart."""
+    if len(_spotify_accounts(provs)) < 2:
+        return {}
+    try:
+        confs = ma_api(config, "config/providers", {"provider_domain": "spotify"}) or []
+    except Exception as e:                  # noqa: BLE001 - older MA, or not allowed
+        log.info("music assistant account owners: %s", e)
+        return {}
+    return {c["instance_id"]: (c.get("access") or {}).get("owner") for c in confs
+            if isinstance(c, dict) and c.get("instance_id") and (c.get("access") or {}).get("owner")}
+
+
+def spotify_account(config: dict, source: str | None) -> dict | None:
+    """{id, label, owner} when `source` is one of SEVERAL Spotify logins: its
+    picks must play from that login. None = nothing to tell apart (one login,
+    another service, or Music Assistant's own API is out of reach)."""
+    if not source or source in PROVIDERS or not source.startswith("spotify"):
+        return None
+    srcs = sources(config)
+    if len(_spotify_accounts(_ma["providers"])) < 2:
+        return None
+    hit = next((s for s in srcs if s["id"] == source), None)
+    if not hit:
+        raise MAError("That Spotify account isn't connected in Music Assistant right now")
+    return {"id": source, "label": hit["label"], "owner": (_ma.get("owners") or {}).get(source)}
 
 
 def _from_account(item: dict, instance: str) -> bool:
@@ -514,6 +555,21 @@ def _art_link(item: dict) -> str | None:
     return f"/api/ha/music/art?u={quote(url, safe='')}" if url and art_allowed(url) else None
 
 
+def _shape_for(account: str, item: dict) -> dict | None:
+    """_shape, addressed to one login: its id for the item rather than the
+    shared library's, so Music Assistant fetches it from that login."""
+    s = _shape(item)
+    if not s:
+        return None
+    s["account"] = account
+    if account.startswith("spotify"):
+        for m in item.get("provider_mappings") or []:
+            if isinstance(m, dict) and m.get("provider_instance") == account and m.get("item_id"):
+                s["uri"] = f"{account}://{s['media_type']}/{m['item_id']}"
+                break
+    return s
+
+
 def _shape(item: dict) -> dict | None:
     uri, name = item.get("uri"), item.get("name")
     kind = item.get("media_type")
@@ -644,7 +700,7 @@ def _source(source) -> str | None:
 
 
 def _account_picks(config: dict, kind: str, n: int, account: str) -> list[dict]:
-    return [s for s in map(_shape, _ma_library(config, kind, n, account)) if s]
+    return [s for s in (_shape_for(account, i) for i in _ma_library(config, kind, n, account)) if s]
 
 
 def _list_sources(config: dict) -> list[dict]:
@@ -723,8 +779,22 @@ def _started(target: str, before: tuple, wait: float = START_WAIT_S) -> bool:
     return False
 
 
-def _play_direct(config: dict, entity: str, uri: str, media_type: str, name: str | None) -> bool:
-    """Straight to Music Assistant. True = playing; False = its API isn't
+def _playing_from(config: dict, qid: str) -> str:
+    """Which account the queue is really streaming from, for the status page."""
+    try:
+        q = ma_api(config, "player_queues/get", {"queue_id": qid}) or {}
+        got = ((q.get("current_item") or {}).get("streamdetails") or {}).get("provider")
+        label = next((s["label"] for s in sources(config) if s["id"] == got), got)
+        return f"playing from {label}" if label else "playing"
+    except Exception:                       # noqa: BLE001 - only a note
+        return "playing"
+
+
+def _play_direct(config: dict, entity: str, uri: str, media_type: str, name: str | None,
+                 account: dict | None = None) -> bool:
+    """With `account`, played as the person who owns that login: Music
+    Assistant streams from the login of whoever is playing.
+    Straight to Music Assistant. True = playing; False = its API isn't
     reachable (the caller falls back to Home Assistant); raises with MA's
     own reason if MA turned it down or nothing started."""
     try:
@@ -735,6 +805,8 @@ def _play_direct(config: dict, entity: str, uri: str, media_type: str, name: str
     if not qid:
         _note(entity, uri, media_type, "Music Assistant direct", "no MA player matched this speaker")
         return False
+    route = f"Music Assistant direct, {account['label']}" if account else "Music Assistant direct"
+    who = {"user": account["owner"]} if account and account["owner"] else {}
     before = _ha_state(entity)
     if media_type in ("playlist", "album", "artist"):
         try:
@@ -746,21 +818,24 @@ def _play_direct(config: dict, entity: str, uri: str, media_type: str, name: str
     for media in tries:
         try:
             ma_api(config, "player_queues/play_media",
-                   {"queue_id": qid, "media": media, "option": "replace", "radio_mode": False})
+                   {"queue_id": qid, "media": media, "option": "replace", "radio_mode": False, **who},
+                   timeout=PLAY_TIMEOUT)
+        except requests.ReadTimeout:
+            log.info("MA slow to answer for %s; watching the speaker", media)
         except MAUnavailable as e:
             # locked (needs a token) or gone: not a refusal — let the caller
             # try through Home Assistant instead
-            _note(entity, media, media_type, "Music Assistant direct", f"unreachable: {e}")
+            _note(entity, media, media_type, route, f"unreachable: {e}")
             return False
         except (ValueError, requests.HTTPError) as e:
             last = str(e)
-            _note(entity, media, media_type, "Music Assistant direct", f"refused: {last}")
+            _note(entity, media, media_type, route, f"refused: {last}")
             continue
         if _started(entity, before):
-            _note(entity, media, media_type, "Music Assistant direct", "playing")
+            _note(entity, media, media_type, route, _playing_from(config, qid) if account else "playing")
             return True
         last = "accepted, but the speaker never started"
-        _note(entity, media, media_type, "Music Assistant direct", last)
+        _note(entity, media, media_type, route, last)
     raise MAError(_ma_reason(last or "") if last and "not" in last.lower() else
                   f"Music Assistant: {last or 'it did not play'}",
                   not_found="found" in (last or "").lower())
@@ -781,6 +856,17 @@ def play(config: dict, entity: str, uri: str, media_type: str, spotify: str | No
     which Spotify has shut off for most apps — the queue came up empty and
     nothing played, silently.) A song still tries radio, so it carries on
     after; if nothing has started 20-odd seconds later, it's played plain."""
+    # Two or more Spotify logins: straight to Music Assistant as that login's
+    # owner. The Sonos only knows the one login set up in its own app, so the
+    # shortcut below (and Home Assistant's route) would play this on somebody
+    # else's account — better to say it didn't work than to do that quietly.
+    acct = spotify_account(config, source)
+    if acct:
+        if not _play_direct(config, entity, uri, media_type, name, acct):
+            raise MAError(f"Couldn't play from {acct['label']}'s Spotify. Music Assistant didn't take it: "
+                          "check it can see this speaker, and that the panel's Music Assistant token "
+                          "was made by an administrator")
+        return
     # A Spotify item without a Spotify link (it came through Home Assistant,
     # as library://…): look the link up by name first.
     sp_kind = media_type
@@ -859,7 +945,9 @@ def search(config: dict, source: str, query: str, n: int = 10) -> dict:
     found: dict = {}
     if direct:
         res = ma_api(config, "music/search", {"search_query": q, "media_types": list(SEARCH_KINDS),
-                                               "limit": 25, "library_only": False}) or {}
+                                               "limit": 25, "library_only": False,
+                                               # or MA only asks the first login of each service
+                                               "providers": [source]}) or {}
         for kind in SEARCH_KINDS:
             items = res.get(kind + "s") or [] if isinstance(res, dict) else []
             found[kind] = [i for i in items if isinstance(i, dict) and _from_account(i, source)]
@@ -869,7 +957,8 @@ def search(config: dict, source: str, query: str, n: int = 10) -> dict:
             found[kind] = [i for i in (res.get(kind + "s") or []) if isinstance(i, dict)]
     out = {}
     for kind in SEARCH_KINDS:
-        shaped = [s for s in map(_shape, found.get(kind, [])) if s]
+        shaped = [s for s in ((_shape_for(source, i) if direct else _shape(i))
+                              for i in found.get(kind, [])) if s]
         if not direct and source in PROVIDERS:
             shaped = [s for s in shaped if s["source"] == source]
         out[kind + "s"] = shaped[:n]
@@ -906,7 +995,7 @@ def surprise(config: dict, entity: str, source: str | None = None) -> dict:
     pick = random.choice(items)
     _start(entity, pick["name"], lambda: play(config, entity, pick["uri"], pick["media_type"],
                                               pick.get("spotify"), pick["name"],
-                                              pick.get("source") or source,
+                                              pick.get("account") or pick.get("source") or source,
                                               pick.get("sub") if pick["media_type"] == "album" else None))
     return pick
 

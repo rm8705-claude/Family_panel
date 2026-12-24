@@ -430,3 +430,79 @@ def test_spotify_tap_searches_then_plays_on_the_sonos(monkeypatch):
     sonos = [b for u, b in calls if u.endswith("/services/media_player/play_media")]
     assert sonos and sonos[0]["media_content_id"] == "https://open.spotify.com/album/2222222222bbbbbbbbbb"
     assert not any("music_assistant/play_media" in u for u, _ in calls)
+
+
+# ---- two Spotify logins: each person's picks play from their own
+
+def _two_logins(monkeypatch, sent, owners=True, refuse=None):
+    fake_ha(monkeypatch, sent)
+    monkeypatch.setattr(music, "_ha_state", lambda e: ("idle", {}))
+    monkeypatch.setattr(music, "_started", lambda target, before, wait=0: True)
+    ha_post = music.requests.post
+
+    def post(url, headers=None, json=None, timeout=None):
+        if not url.endswith("/api"):
+            return ha_post(url, headers=headers, json=json, timeout=timeout)
+        sent.append((url, json))
+        cmd, args = json["command"], json["args"]
+        if cmd == "providers":
+            return Resp([{"domain": "spotify", "instance_id": "spotify--a", "name": "Alex"},
+                         {"domain": "spotify", "instance_id": "spotify--b", "name": "Sam"}])
+        if cmd == "config/providers":
+            return Resp([{"instance_id": "spotify--" + x, "access": {"owner": "user-" + x}} for x in "ab"]
+                        if owners else [{"instance_id": "spotify--a", "access": None}])
+        if cmd == "players/all":
+            return Resp([{"player_id": "RINCON_1", "display_name": "Lounge"}])
+        if cmd == "player_queues/play_media" and refuse:
+            raise refuse
+        if cmd == "player_queues/get":
+            return Resp({"current_item": {"streamdetails": {"provider": "spotify--b"}}})
+        if cmd == "music/search":
+            return Resp({"playlists": [
+                {"media_type": "playlist", "uri": "library://playlist/2", "name": "Sam's Mix",
+                 "provider_mappings": [{"provider_instance": p, "provider_domain": "spotify", "item_id": "ID" + p[-1]}
+                                       for p in ("spotify--a", "spotify--b") if p in args["providers"]]}]})
+        return Resp([])
+    monkeypatch.setattr(music.requests, "post", post)
+
+
+def _orders(sent):
+    return [b["args"] for u, b in sent if u.endswith("/api") and b["command"] == "player_queues/play_media"]
+
+
+def test_each_logins_picks_play_as_their_owner(monkeypatch):
+    sent = []
+    _two_logins(monkeypatch, sent)
+    pick = music.search(CONFIG, "spotify--b", "mix")["playlists"][0]       # the second login is searched too
+    assert pick["account"] == "spotify--b" and pick["uri"] == "spotify--b://playlist/IDb"
+    music.play(CONFIG, "media_player.lounge", pick["uri"], "playlist",
+               "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", pick["name"], pick["account"])
+    music.play(CONFIG, "media_player.lounge", "spotify--a://album/X", "album", None, "X", "spotify--a")
+    assert [o["user"] for o in _orders(sent)] == ["user-b", "user-a"]
+    assert not any("media_player/play_media" in u for u, _ in sent)        # not the Sonos app's login
+    assert "playing from Sam" in str(music._attempts)
+    assert all(a["plays_as_owner"] for a in music.status(CONFIG)["accounts"])
+
+
+def test_a_failed_pick_never_moves_to_another_login(monkeypatch):
+    sent = []
+    _two_logins(monkeypatch, sent, refuse=music.MAUnavailable("wants a login token"))
+    with pytest.raises(music.MAError, match="Sam's Spotify"):
+        music.play(CONFIG, "media_player.lounge", "spotify--b://album/X", "album",
+                   "https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy", "X", "spotify--b")
+    assert not any("play_media" in u for u, _ in sent)
+
+
+def test_no_owner_set_still_plays_and_says_so(monkeypatch):
+    sent = []
+    _two_logins(monkeypatch, sent, owners=False)
+    music.play(CONFIG, "media_player.lounge", "spotify--b://album/X", "album", None, "X", "spotify--b")
+    assert "user" not in _orders(sent)[0]
+    assert not any(a["plays_as_owner"] for a in music.status(CONFIG)["accounts"])
+
+
+def test_a_slow_answer_isnt_sent_twice(monkeypatch):
+    sent = []
+    _two_logins(monkeypatch, sent, refuse=music.requests.ReadTimeout("slow"))
+    music.play(CONFIG, "media_player.lounge", "spotify--b://album/X", "album", None, "X", "spotify--b")
+    assert len(_orders(sent)) == 1 and music._ma["base"]

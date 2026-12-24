@@ -3037,7 +3037,7 @@
     return '<button class="mu-tile is-' + esc(it.media_type) + (art ? '' : ' no-art') + '" data-act="music-play" data-entity="' +
       esc(entity) + '" data-uri="' + esc(it.uri) + '" data-type="' + esc(it.media_type) +
       '" data-name="' + esc(it.name) + '"' + (it.spotify ? ' data-sp="' + esc(it.spotify) + '"' : '') +
-      ' data-src="' + esc(it.source || curSrcDomain()) + '"' +
+      ' data-src="' + esc(it.account || it.source || curSrcDomain()) + '"' +
       (it.media_type === 'album' || it.media_type === 'track' ? ' data-artist="' + esc(it.sub || '') + '"' : '') + '>' +
       '<span class="mu-art">' + art + '<span class="mu-ic">' +
       (ICON[MUSIC_KIND_ICON[it.media_type]] || ICON.playlist) + '</span></span>' +
