@@ -789,6 +789,63 @@ def _tonight(config: dict, base: dict, fc, k, soc: float, at: datetime, until: d
     return out
 
 
+def _evening_guess(base: dict, fc, k, now: datetime) -> datetime:
+    """When the sun stops covering the usual load this afternoon — the first
+    5-minute step the forecast falls below it — or 5:30 pm without one."""
+    t, end = now, now.replace(hour=EVENING_LATEST_H, minute=0, second=0, microsecond=0)
+    while fc and k and t < end:
+        pv = pv_forecast_w(fc, k, t, any_hour=True)
+        if pv is None:
+            break
+        if pv / 1000 < _kw_at(base, t):
+            return t
+        t += timedelta(minutes=5)
+    return max(now, now.replace(hour=17, minute=30, second=0, microsecond=0))
+
+
+def tonight_plan(config: dict, base: dict, fc, k, soc: float | None, now: datetime,
+                 until: datetime, ol: dict | None, solar_now: bool) -> dict | None:
+    """Tonight, always answered — afternoon, evening or the small hours: the
+    battery at the evening hand-over (the day-ahead outlook's figure when it
+    has one; with the sun covering the house and no outlook, today's level
+    held until the forecast sun drops below the usual load — a floor, the
+    roof may add more), what the house usually takes from then until the
+    morning hand-over, and for each charger current whether the car can be
+    on all night or until when before tonight runs short."""
+    if soc is None:
+        return None
+    if ol and ol.get("evening"):
+        at, s, basis = _at_today(now, ol["evening"]), float(ol["soc"]), "outlook"
+    elif solar_now and now.hour < EVENING_LATEST_H:
+        at, s, basis = _evening_guess(base, fc, k, now), float(soc), "sun"
+    else:
+        at, s, basis = now, float(soc), "now"
+    at = min(max(at, now), until)
+    cap, res = _capacity(config), _reserve(config)
+    avail = max(0.0, (s - res) / 100 * cap)
+    need = house_need_kwh(base, at, until, fc, k)
+    spare = avail - need
+    out = {"from": _hhmm(at), "from_now": at <= now + timedelta(minutes=5), "until": _hhmm(until),
+           "soc": round(s), "basis": basis, "spare_kwh": round(spare, 1), "need_kwh": round(need, 1),
+           "runs_out": None, "cars": []}
+    if spare < 0:
+        ro = _runs_out(base, fc, k, avail, 0, config, at, until)
+        out["runs_out"] = _hhmm(ro) if ro else None
+    hours = max(0.0, (until - at).total_seconds() / 3600)
+    for a in _cfg_amps(config):
+        draw = ev_kw(a, config) / INVERTER_EFF
+        hrs = spare / draw if spare > 0.3 else 0.0
+        all_night = spare > 0.3 and hrs >= hours
+        h = min(hrs, hours)
+        car_kwh = h * ev_kw(a, config)
+        out["cars"].append({
+            "amps": a, "all_night": all_night, "hours": round(h, 1),
+            "stop_by": None if all_night or hrs <= 0 else _hhmm(at + timedelta(hours=hrs)),
+            "car_kwh": round(car_kwh, 1),
+            "pct": round(car_kwh * CHG_EFF / _car_usable(config) * 100)})
+    return out
+
+
 def car_schedule(config: dict) -> str | None:
     """The car's own charging schedule ("10:00-15:00"): it only draws inside
     it. None when it isn't set — the car could charge any time."""
@@ -1525,6 +1582,7 @@ def plan(config: dict, soc: float | None, now: datetime | None = None, sunrise: 
     ol = _outlook_cached(((seen or {}).get("amps"), bool(rain_near)), make) if live else make()
     if ol:
         out["outlook"] = ol
+    out["tonight"] = tonight_plan(config, base, fc, k, soc, now, until, ol, solar_now)
     out["detected_how"] = (seen or {}).get("how")
     out["car_schedule"] = car_schedule(config)
     # filling the car: tonight's battery share is what's spare after the

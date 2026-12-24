@@ -1178,3 +1178,30 @@ def test_plugged_in_before_the_window_doesnt_count_as_charging():
     energy.set_car(cfg, soc=50, now=t18)
     energy.set_car(cfg, plugged=True, amps=10, now=t18)
     assert energy.car_soc_now(cfg, energy.car_state(), t18.replace(hour=20)) > 55
+
+
+def test_afternoon_sun_still_plans_tonight_and_the_car():
+    """3:35 pm, sun covering the house, battery full: tonight is answered
+    (from the evening, not "running on solar") with a car check per current."""
+    now = datetime(2026, 12, 4, 15, 35, tzinfo=db.LOCAL_TZ)
+    fc = _fc_days(now)
+    seed_with_pv(now, fc, k=6.0)
+    db.set_json_setting(energy.SOLAR_FC_KEY, fc)
+    p = energy.plan(CFG, 100, now, pv_w=6200, load_w=5100)
+    n = p["tonight"]
+    assert p["solar_now"] is True and n is not None
+    assert n["from_now"] is False and n["soc"] == 100
+    assert n["need_kwh"] > 3 and n["spare_kwh"] > 0
+    assert [c["amps"] for c in n["cars"]] == [6, 8, 10]
+    for c in n["cars"]:
+        assert c["all_night"] or c["stop_by"]
+        assert c["car_kwh"] <= n["spare_kwh"] * 1.0 + 0.1      # never more than the spare
+
+
+def test_tonight_with_nothing_spare_offers_no_car():
+    now = datetime(2026, 12, 4, 22, 0, tzinfo=db.LOCAL_TZ)
+    seed(now, night_kw=2.5)
+    p = energy.plan(CFG, 20, now)
+    n = p["tonight"]
+    assert n["from_now"] is True and n["spare_kwh"] < 0.3
+    assert all(c["car_kwh"] == 0 and not c["all_night"] for c in n["cars"])
